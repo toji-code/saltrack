@@ -1,0 +1,52 @@
+import { create } from 'zustand';
+import type { DateFormat, NumberLocale, RoundingRule } from '../core/money';
+import type { ThemeMode } from '../core/types';
+
+export type NavRoute = 'dashboard' | 'employees' | 'worklog' | 'ledger' | 'settings';
+
+export interface ActiveFyOption {
+  id: string;
+  label: string;
+  isCurrent: boolean;
+}
+
+export const SAMPLE_FY_OPTIONS: readonly ActiveFyOption[] = [
+  { id: 'fy-2026-27', label: 'FY 2026-27', isCurrent: true },
+  { id: 'fy-2025-26', label: 'FY 2025-26', isCurrent: false },
+];
+
+interface AppState {
+  activeRoute: NavRoute;
+  theme: ThemeMode;
+  activeFyId: string;
+  numberLocale: NumberLocale;
+  dateFormat: DateFormat;
+  roundingRule: RoundingRule;
+  sidebarOpen: boolean;
+
+  setActiveRoute: (route: NavRoute) => void;
+  setTheme: (theme: ThemeMode) => void;
+  setActiveFyId: (fyId: string) => void;
+  setNumberLocale: (locale: NumberLocale) => void;
+  setDateFormat: (format: DateFormat) => void;
+  setRoundingRule: (rule: RoundingRule) => void;
+  setSidebarOpen: (open: boolean) => void;
+}
+
+export const useAppStore = create<AppState>((set) => ({
+  activeRoute: 'dashboard',
+  theme: 'light',
+  activeFyId: 'fy-2026-27',
+  numberLocale: 'indian',
+  dateFormat: 'DD/MM/YYYY',
+  roundingRule: '0.01',
+  sidebarOpen: false,
+
+  setActiveRoute: (activeRoute) => set({ activeRoute, sidebarOpen: false }),
+  setTheme: (theme) => set({ theme }),
+  setActiveFyId: (activeFyId) => set({ activeFyId }),
+  setNumberLocale: (numberLocale) => set({ numberLocale }),
+  setDateFormat: (dateFormat) => set({ dateFormat }),
+  setRoundingRule: (roundingRule) => set({ roundingRule }),
+  setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+}));
