@@ -71,6 +71,12 @@ import { AVAILABLE_LOCALES, t, type LanguageCode } from '../lib/i18n';
 import { useAppStore } from '../store/useAppStore';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
+import type { ConflictStrategy } from '../sync/conflictResolver';
+import {
+  createSupabaseTransportIfConfigured,
+  getSupabaseStatus,
+} from '../sync/supabaseClient';
+import { LocalStorageOutboxStore, pushPendingChanges } from '../sync/syncEngine';
 import { downloadTextFile } from '../utils/export';
 
 interface SettingsViewProps {
@@ -103,6 +109,13 @@ export function SettingsView({
   const configureAppLock = useAppStore((s) => s.configureAppLock);
   const language = useAppStore((s) => s.language);
   const setLanguage = useAppStore((s) => s.setLanguage);
+  const syncStrategy = useAppStore((s) => s.syncStrategy);
+  const setSyncStrategy = useAppStore((s) => s.setSyncStrategy);
+  const setSyncState = useAppStore((s) => s.setSyncState);
+  const lastSyncedAt = useAppStore((s) => s.lastSyncedAt);
+  const supabaseStatus = getSupabaseStatus();
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [busySync, setBusySync] = useState(false);
   const oauthAdapter = getOAuthAdapter();
   const oauthStatus = oauthAdapter.getStatus();
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -1214,6 +1227,121 @@ export function SettingsView({
             </button>
           ))}
         </div>
+      </section>
+
+      {/* Live Team Sync (Supabase — Optional V2) */}
+      <section
+        className="rounded-xl border p-5"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <Cloud className="h-4 w-4" style={{ color: 'var(--accent)' }} /> Live Team Sync (Supabase — Optional V2)
+          </h2>
+          <span
+            className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+            style={{
+              backgroundColor: supabaseStatus.configured ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+            }}
+          >
+            {supabaseStatus.configured ? 'Configured' : 'Offline Only'}
+          </span>
+        </div>
+
+        <p className="mt-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+          {supabaseStatus.message} Free tier covers small SMB teams (~500 MB database, 50k monthly active users); local storage always remains the offline source of truth.
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Non-financial conflict strategy"
+            value={syncStrategy}
+            onChange={(e) => setSyncStrategy(e.target.value as ConflictStrategy)}
+            className="rounded-md border px-2.5 py-1.5 text-xs"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          >
+            <option value="flag_for_review">Conflict Policy: Flag All for Review</option>
+            <option value="last_write_wins">Metadata: Last-Write-Wins (Money always flagged)</option>
+          </select>
+
+          <button
+            type="button"
+            disabled={busySync}
+            onClick={async () => {
+              setSyncMessage(null);
+              const transport = createSupabaseTransportIfConfigured();
+              if (!transport) {
+                setSyncMessage('Not configured — set VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in .env.');
+                return;
+              }
+              setBusySync(true);
+              try {
+                const res = await transport.ping();
+                setSyncMessage(res.message);
+                setSyncState({ status: res.ok ? 'synced' : 'error' });
+              } finally {
+                setBusySync(false);
+              }
+            }}
+            className="rounded-md border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            Test Connection
+          </button>
+
+          <button
+            type="button"
+            disabled={busySync}
+            onClick={async () => {
+              setSyncMessage(null);
+              const transport = createSupabaseTransportIfConfigured();
+              if (!transport) {
+                setSyncMessage('Offline-only mode active. Changes remain safely in local storage.');
+                return;
+              }
+              setBusySync(true);
+              try {
+                const store = new LocalStorageOutboxStore();
+                const pushed = await pushPendingChanges({ store, transport });
+                const remainingPending = store.list().filter((i) => i.status === 'pending').length;
+                const now = new Date().toISOString();
+                setSyncState({
+                  status:
+                    pushed.conflictCount > 0
+                      ? 'conflict'
+                      : pushed.failedCount > 0
+                        ? 'error'
+                        : remainingPending > 0
+                          ? 'pending'
+                          : 'synced',
+                  pendingCount: remainingPending,
+                  lastSyncedAt: now,
+                });
+                setSyncMessage(
+                  `Sync finished: ${pushed.syncedCount} pushed, ${pushed.conflictCount} conflicts, ${pushed.retriedCount} queued for retry.`,
+                );
+              } finally {
+                setBusySync(false);
+              }
+            }}
+            className="rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            Sync Now
+          </button>
+
+          {lastSyncedAt && (
+            <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              Last sync: {lastSyncedAt.slice(11, 19)} UTC
+            </span>
+          )}
+        </div>
+
+        {syncMessage && (
+          <p className="mt-2 text-xs font-medium" style={{ color: 'var(--accent)' }}>
+            {syncMessage}
+          </p>
+        )}
       </section>
 
       {/* Restore Comparison Confirmation Dialog */}

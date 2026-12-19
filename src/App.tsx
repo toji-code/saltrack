@@ -22,6 +22,7 @@ import { ClockSkewModal } from './components/ClockSkewModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OnboardingView } from './components/OnboardingView';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
+import { SyncStatusBar } from './components/SyncStatusBar';
 import { ViewLoadingSkeleton } from './components/ViewLoadingSkeleton';
 import type { ThemeMode } from './core/types';
 import { useIdleLock } from './hooks/useIdleLock';
@@ -71,12 +72,16 @@ export function App() {
     totpSecretBase32,
     gmailRecoveryVerified,
     securityQuestions,
+    syncStatus,
+    syncPendingCount,
+    syncConflicts,
     setActiveRoute,
     setTheme,
     setActiveFyId,
     setActiveUserId,
     setSidebarOpen,
     setIsLocked,
+    resolveConflictItem,
   } = useAppStore();
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -270,6 +275,14 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <SyncStatusBar
+              status={syncStatus}
+              pendingCount={syncPendingCount}
+              conflicts={syncConflicts}
+              activeRole={activeRole}
+              onResolveConflict={(conflictId) => resolveConflictItem(conflictId)}
+            />
+
             {appLockEnabled && (
               <button
                 type="button"

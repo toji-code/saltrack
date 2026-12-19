@@ -4,6 +4,8 @@ import type { ThemeMode } from '../core/types';
 import type { IdleTimeoutOption } from '../hooks/useIdleLock';
 import { setLocale, type LanguageCode } from '../lib/i18n';
 import type { HashedSecurityQuestion } from '../security/crypto';
+import type { ConflictItem, ConflictStrategy } from '../sync/conflictResolver';
+import type { SyncPillStatus } from '../components/SyncStatusBar';
 
 export type NavRoute = 'dashboard' | 'employees' | 'worklog' | 'ledger' | 'audit' | 'settings';
 
@@ -38,6 +40,13 @@ interface AppState {
   gmailRecoveryVerified: boolean;
   securityQuestions: readonly HashedSecurityQuestion[];
 
+  // Optional V2 Supabase live multi-user sync state
+  syncStatus: SyncPillStatus;
+  syncPendingCount: number;
+  syncConflicts: ConflictItem[];
+  syncStrategy: ConflictStrategy;
+  lastSyncedAt: string | null;
+
   setActiveRoute: (route: NavRoute) => void;
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (language: LanguageCode) => void;
@@ -48,6 +57,14 @@ interface AppState {
   setRoundingRule: (rule: RoundingRule) => void;
   setSidebarOpen: (open: boolean) => void;
   setIsLocked: (locked: boolean) => void;
+  setSyncStrategy: (strategy: ConflictStrategy) => void;
+  setSyncState: (patch: {
+    status?: SyncPillStatus;
+    pendingCount?: number;
+    conflicts?: ConflictItem[];
+    lastSyncedAt?: string | null;
+  }) => void;
+  resolveConflictItem: (conflictId: string) => void;
   configureAppLock: (config: {
     enabled: boolean;
     idleTimeout: IdleTimeoutOption;
@@ -77,6 +94,12 @@ export const useAppStore = create<AppState>((set) => ({
   gmailRecoveryVerified: false,
   securityQuestions: [],
 
+  syncStatus: 'offline',
+  syncPendingCount: 0,
+  syncConflicts: [],
+  syncStrategy: 'flag_for_review',
+  lastSyncedAt: null,
+
   setActiveRoute: (activeRoute) => set({ activeRoute, sidebarOpen: false }),
   setTheme: (theme) => set({ theme }),
   setLanguage: (language) => {
@@ -90,6 +113,22 @@ export const useAppStore = create<AppState>((set) => ({
   setRoundingRule: (roundingRule) => set({ roundingRule }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   setIsLocked: (isLocked) => set({ isLocked }),
+  setSyncStrategy: (syncStrategy) => set({ syncStrategy }),
+  setSyncState: (patch) =>
+    set((state) => ({
+      syncStatus: patch.status ?? state.syncStatus,
+      syncPendingCount: patch.pendingCount ?? state.syncPendingCount,
+      syncConflicts: patch.conflicts ?? state.syncConflicts,
+      lastSyncedAt: patch.lastSyncedAt !== undefined ? patch.lastSyncedAt : state.lastSyncedAt,
+    })),
+  resolveConflictItem: (conflictId) =>
+    set((state) => {
+      const remaining = state.syncConflicts.filter((c) => c.id !== conflictId);
+      return {
+        syncConflicts: remaining,
+        syncStatus: remaining.length > 0 ? 'conflict' : state.syncPendingCount > 0 ? 'pending' : 'synced',
+      };
+    }),
   configureAppLock: (config) =>
     set({
       appLockEnabled: config.enabled,
