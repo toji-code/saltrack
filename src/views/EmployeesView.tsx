@@ -4,6 +4,9 @@ import { Archive, Plus, RefreshCw, Ruler, Search, Tag, Upload, Users, X } from '
 const CsvImportModal = lazy(() =>
   import('../components/CsvImportModal').then((m) => ({ default: m.CsvImportModal })),
 );
+const EmployeeProfileDrawer = lazy(() =>
+  import('../components/EmployeeProfileDrawer').then((m) => ({ default: m.EmployeeProfileDrawer })),
+);
 import {
   deserializeMinor,
   formatCurrency,
@@ -65,6 +68,7 @@ export function EmployeesView({
   const canEditRates = hasPermission(activeRole, 'editRates');
   const [activeTab, setActiveTab] = useState<'directory' | 'rates'>('directory');
   const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [profileEmployee, setProfileEmployee] = useState<Employee | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | EmployeeStatus>('active');
   const [modeFilter, setModeFilter] = useState<'all' | WorkMode>('all');
@@ -476,7 +480,14 @@ export function EmployeesView({
                   <tr key={emp.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
                     <td className="px-4 py-2.5 font-mono text-xs font-semibold">{emp.employee_code}</td>
                     <td className="px-4 py-2.5">
-                      <div className="font-semibold">{emp.full_name}</div>
+                      <button
+                        type="button"
+                        onClick={() => setProfileEmployee(emp)}
+                        className="text-left font-semibold underline-offset-2 hover:underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {emp.full_name}
+                      </button>
                       {emp.phone && (
                         <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                           {emp.phone}
@@ -961,6 +972,17 @@ export function EmployeesView({
             activeFy={activeFy}
             actorUserId={actorUserId}
             onImported={onRefresh}
+          />
+        </Suspense>
+      )}
+
+      {profileEmployee && (
+        <Suspense fallback={null}>
+          <EmployeeProfileDrawer
+            employee={profileEmployee}
+            workspace={workspace}
+            company={company}
+            onClose={() => setProfileEmployee(null)}
           />
         </Suspense>
       )}

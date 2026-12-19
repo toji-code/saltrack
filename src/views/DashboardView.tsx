@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -24,12 +24,17 @@ import {
 import {
   DEFAULT_PERFORMANCE_POINTS_WEIGHTS,
   type Company,
+  type Employee,
   type FinancialYear,
   type PerformancePointsWeights,
   type WorkMode,
 } from '../core/types';
 import type { WorkspaceSnapshot } from '../storage/queries';
 import type { NavRoute } from '../store/useAppStore';
+
+const EmployeeProfileDrawer = lazy(() =>
+  import('../components/EmployeeProfileDrawer').then((m) => ({ default: m.EmployeeProfileDrawer })),
+);
 
 interface DashboardViewProps {
   workspace: WorkspaceSnapshot;
@@ -81,6 +86,7 @@ export function DashboardView({
   const [dateFrom, setDateFrom] = useState<string>(activeFy.start_date);
   const [dateTo, setDateTo] = useState<string>(activeFy.end_date);
   const [fxMode, setFxMode] = useState<ConsolidationMode>('consolidated');
+  const [profileEmployee, setProfileEmployee] = useState<Employee | null>(null);
 
   const fmt = (minor: bigint) =>
     formatCurrency(minor, company.base_currency_code, {
@@ -484,7 +490,14 @@ export function DashboardView({
                 {group.list.map((entry) => (
                   <li key={entry.employee.id} className="flex items-center justify-between py-2.5 text-sm">
                     <div>
-                      <div className="font-semibold">{entry.employee.full_name}</div>
+                      <button
+                        type="button"
+                        onClick={() => setProfileEmployee(entry.employee)}
+                        className="text-left font-semibold underline-offset-2 hover:underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        {entry.employee.full_name}
+                      </button>
                       <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                         {entry.employee.employee_code} · {entry.logsCount} log(s) · {fmt(entry.outputMinor)}
                       </div>
@@ -502,6 +515,17 @@ export function DashboardView({
           </section>
         ))}
       </div>
+
+      {profileEmployee && (
+        <Suspense fallback={null}>
+          <EmployeeProfileDrawer
+            employee={profileEmployee}
+            workspace={workspace}
+            company={company}
+            onClose={() => setProfileEmployee(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
