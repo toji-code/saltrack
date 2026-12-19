@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import {
   Download,
   HandCoins,
@@ -9,8 +9,11 @@ import {
   X,
 } from 'lucide-react';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
-import { PayslipPreviewModal } from '../components/PayslipPreviewModal';
 import { TablePagination } from '../components/TablePagination';
+
+const PayslipPreviewModal = lazy(() =>
+  import('../components/PayslipPreviewModal').then((m) => ({ default: m.PayslipPreviewModal })),
+);
 import {
   computeFyRolloverPreviewDiff,
   type FyRolloverPreviewDiff,
@@ -1024,15 +1027,19 @@ export function LedgerPayrollView({
         }}
       />
 
-      <PayslipPreviewModal
-        open={previewState !== null}
-        onClose={() => setPreviewState(null)}
-        data={previewState?.data ?? null}
-        phone={previewState?.phone ?? null}
-        initialLayout={printLayout}
-        waTemplate={waTemplate}
-        waVars={previewState?.waVars ?? null}
-      />
+      {previewState !== null && (
+        <Suspense fallback={null}>
+          <PayslipPreviewModal
+            open={previewState !== null}
+            onClose={() => setPreviewState(null)}
+            data={previewState.data}
+            phone={previewState.phone}
+            initialLayout={printLayout}
+            waTemplate={waTemplate}
+            waVars={previewState.waVars}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

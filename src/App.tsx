@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -21,6 +21,7 @@ import { ClockSkewModal } from './components/ClockSkewModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OnboardingView } from './components/OnboardingView';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
+import { ViewLoadingSkeleton } from './components/ViewLoadingSkeleton';
 import type { ThemeMode } from './core/types';
 import { useIdleLock } from './hooks/useIdleLock';
 import { t } from './lib/i18n';
@@ -28,11 +29,22 @@ import type { ClockSkewStatus } from './security/clockSkew';
 import { getStorageAdapter } from './storage';
 import { useInvalidateWorkspace, useWorkspaceData } from './storage/queries';
 import { useAppStore, type NavRoute } from './store/useAppStore';
-import { DashboardView } from './views/DashboardView';
-import { EmployeesView } from './views/EmployeesView';
-import { LedgerPayrollView } from './views/LedgerPayrollView';
-import { SettingsView } from './views/SettingsView';
-import { WorkLogView } from './views/WorkLogView';
+
+const DashboardView = lazy(() =>
+  import('./views/DashboardView').then((m) => ({ default: m.DashboardView })),
+);
+const EmployeesView = lazy(() =>
+  import('./views/EmployeesView').then((m) => ({ default: m.EmployeesView })),
+);
+const WorkLogView = lazy(() =>
+  import('./views/WorkLogView').then((m) => ({ default: m.WorkLogView })),
+);
+const LedgerPayrollView = lazy(() =>
+  import('./views/LedgerPayrollView').then((m) => ({ default: m.LedgerPayrollView })),
+);
+const SettingsView = lazy(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
 
 interface NavItem {
   id: NavRoute;
@@ -397,51 +409,55 @@ export function App() {
               </div>
             ) : !company || !activeFy ? (
               <OnboardingView onWorkspaceReady={refreshWorkspace} />
-            ) : activeRoute === 'dashboard' ? (
-              <DashboardView
-                workspace={workspace!}
-                company={company}
-                activeFy={activeFy}
-                onNavigate={setActiveRoute}
-              />
-            ) : activeRoute === 'employees' ? (
-              <EmployeesView
-                workspace={workspace!}
-                company={company}
-                activeFy={activeFy}
-                activeRole={activeRole}
-                actorUserId={activeUser?.id ?? 'usr-owner'}
-                onRefresh={refreshWorkspace}
-              />
-            ) : activeRoute === 'worklog' ? (
-              <WorkLogView
-                workspace={workspace!}
-                company={company}
-                activeFy={activeFy}
-                onRefresh={refreshWorkspace}
-                onClockSkew={setClockSkewStatus}
-              />
-            ) : activeRoute === 'ledger' ? (
-              <LedgerPayrollView
-                workspace={workspace!}
-                company={company}
-                activeFy={activeFy}
-                onRefresh={refreshWorkspace}
-                onClockSkew={setClockSkewStatus}
-              />
             ) : (
-              <SettingsView
-                workspace={workspace!}
-                company={company}
-                activeFy={activeFy}
-                activeRole={activeRole}
-                theme={theme}
-                onThemeChange={setTheme}
-                onSelectFy={setActiveFyId}
-                onSelectUser={setActiveUserId}
-                onRefresh={refreshWorkspace}
-                onClockSkew={setClockSkewStatus}
-              />
+              <Suspense fallback={<ViewLoadingSkeleton />}>
+                {activeRoute === 'dashboard' ? (
+                  <DashboardView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    onNavigate={setActiveRoute}
+                  />
+                ) : activeRoute === 'employees' ? (
+                  <EmployeesView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    activeRole={activeRole}
+                    actorUserId={activeUser?.id ?? 'usr-owner'}
+                    onRefresh={refreshWorkspace}
+                  />
+                ) : activeRoute === 'worklog' ? (
+                  <WorkLogView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    onRefresh={refreshWorkspace}
+                    onClockSkew={setClockSkewStatus}
+                  />
+                ) : activeRoute === 'ledger' ? (
+                  <LedgerPayrollView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    onRefresh={refreshWorkspace}
+                    onClockSkew={setClockSkewStatus}
+                  />
+                ) : (
+                  <SettingsView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    activeRole={activeRole}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                    onSelectFy={setActiveFyId}
+                    onSelectUser={setActiveUserId}
+                    onRefresh={refreshWorkspace}
+                    onClockSkew={setClockSkewStatus}
+                  />
+                )}
+              </Suspense>
             )}
           </div>
         </main>

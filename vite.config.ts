@@ -27,6 +27,16 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', '@tanstack/react-query', 'zustand'],
+          dexie: ['dexie'],
+          zod: ['zod'],
+          'lucide-react': ['lucide-react'],
+        },
+      },
+    },
   },
   test: {
     globals: true,

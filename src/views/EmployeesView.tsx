@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { Archive, Plus, RefreshCw, Ruler, Search, Tag, Upload, Users, X } from 'lucide-react';
-import { CsvImportModal } from '../components/CsvImportModal';
+
+const CsvImportModal = lazy(() =>
+  import('../components/CsvImportModal').then((m) => ({ default: m.CsvImportModal })),
+);
 import {
   deserializeMinor,
   formatCurrency,
@@ -948,15 +951,19 @@ export function EmployeesView({
         </div>
       )}
 
-      <CsvImportModal
-        open={csvModalOpen}
-        onClose={() => setCsvModalOpen(false)}
-        workspace={workspace}
-        company={company}
-        activeFy={activeFy}
-        actorUserId={actorUserId}
-        onImported={onRefresh}
-      />
+      {csvModalOpen && (
+        <Suspense fallback={null}>
+          <CsvImportModal
+            open={csvModalOpen}
+            onClose={() => setCsvModalOpen(false)}
+            workspace={workspace}
+            company={company}
+            activeFy={activeFy}
+            actorUserId={actorUserId}
+            onImported={onRefresh}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
