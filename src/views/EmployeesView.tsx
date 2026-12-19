@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Archive, Plus, RefreshCw, Ruler, Search, Tag, Users, X } from 'lucide-react';
+import { Archive, Plus, RefreshCw, Ruler, Search, Tag, Upload, Users, X } from 'lucide-react';
+import { CsvImportModal } from '../components/CsvImportModal';
 import {
   deserializeMinor,
   formatCurrency,
@@ -10,18 +11,24 @@ import type {
   Company,
   Employee,
   EmployeeStatus,
+  FinancialYear,
   RateCard,
   RateScopeLevel,
+  RolePermissions,
   Unit,
   UnitCategory,
   WorkMode,
 } from '../core/types';
+import { hasPermission } from '../security/rbac';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
 
 interface EmployeesViewProps {
   workspace: WorkspaceSnapshot;
   company: Company;
+  activeFy: FinancialYear;
+  activeRole: RolePermissions | null;
+  actorUserId: string;
   onRefresh: () => Promise<void>;
 }
 
@@ -44,8 +51,17 @@ const UNIT_CATEGORIES: readonly UnitCategory[] = [
   'shift',
 ];
 
-export function EmployeesView({ workspace, company, onRefresh }: EmployeesViewProps) {
+export function EmployeesView({
+  workspace,
+  company,
+  activeFy,
+  activeRole,
+  actorUserId,
+  onRefresh,
+}: EmployeesViewProps) {
+  const canEditRates = hasPermission(activeRole, 'editRates');
   const [activeTab, setActiveTab] = useState<'directory' | 'rates'>('directory');
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | EmployeeStatus>('active');
   const [modeFilter, setModeFilter] = useState<'all' | WorkMode>('all');
@@ -371,14 +387,24 @@ export function EmployeesView({ workspace, company, onRefresh }: EmployeesViewPr
         </div>
 
         {activeTab === 'directory' && (
-          <button
-            type="button"
-            onClick={openAddEmployee}
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-          >
-            <Plus className="h-4 w-4" /> Add Employee
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCsvModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold"
+              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+            >
+              <Upload className="h-3.5 w-3.5" /> Import CSV
+            </button>
+            <button
+              type="button"
+              onClick={openAddEmployee}
+              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+            >
+              <Plus className="h-4 w-4" /> Add Employee
+            </button>
+          </div>
         )}
       </div>
 
@@ -682,10 +708,12 @@ export function EmployeesView({ workspace, company, onRefresh }: EmployeesViewPr
 
               <button
                 type="submit"
-                className="rounded-md px-3 py-1.5 text-xs font-semibold"
+                disabled={!canEditRates}
+                title={canEditRates ? 'Save effective-dated rate' : 'RBAC: Edit Rates permission required'}
+                className="rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
               >
-                Save Rate
+                {canEditRates ? 'Save Rate' : 'Locked (RBAC)'}
               </button>
             </form>
 
@@ -919,6 +947,16 @@ export function EmployeesView({ workspace, company, onRefresh }: EmployeesViewPr
           </form>
         </div>
       )}
+
+      <CsvImportModal
+        open={csvModalOpen}
+        onClose={() => setCsvModalOpen(false)}
+        workspace={workspace}
+        company={company}
+        activeFy={activeFy}
+        actorUserId={actorUserId}
+        onImported={onRefresh}
+      />
     </div>
   );
 }

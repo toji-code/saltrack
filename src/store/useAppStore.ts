@@ -19,6 +19,7 @@ interface AppState {
   activeRoute: NavRoute;
   theme: ThemeMode;
   activeFyId: string;
+  activeUserId: string | null;
   numberLocale: NumberLocale;
   dateFormat: DateFormat;
   roundingRule: RoundingRule;
@@ -27,6 +28,7 @@ interface AppState {
   setActiveRoute: (route: NavRoute) => void;
   setTheme: (theme: ThemeMode) => void;
   setActiveFyId: (fyId: string) => void;
+  setActiveUserId: (userId: string | null) => void;
   setNumberLocale: (locale: NumberLocale) => void;
   setDateFormat: (format: DateFormat) => void;
   setRoundingRule: (rule: RoundingRule) => void;
@@ -37,6 +39,7 @@ export const useAppStore = create<AppState>((set) => ({
   activeRoute: 'dashboard',
   theme: 'light',
   activeFyId: 'fy-2026-27',
+  activeUserId: null,
   numberLocale: 'indian',
   dateFormat: 'DD/MM/YYYY',
   roundingRule: '0.01',
@@ -45,6 +48,7 @@ export const useAppStore = create<AppState>((set) => ({
   setActiveRoute: (activeRoute) => set({ activeRoute, sidebarOpen: false }),
   setTheme: (theme) => set({ theme }),
   setActiveFyId: (activeFyId) => set({ activeFyId }),
+  setActiveUserId: (activeUserId) => set({ activeUserId }),
   setNumberLocale: (numberLocale) => set({ numberLocale }),
   setDateFormat: (dateFormat) => set({ dateFormat }),
   setRoundingRule: (roundingRule) => set({ roundingRule }),

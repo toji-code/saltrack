@@ -41,10 +41,12 @@ export function App() {
     activeRoute,
     theme,
     activeFyId,
+    activeUserId,
     sidebarOpen,
     setActiveRoute,
     setTheme,
     setActiveFyId,
+    setActiveUserId,
     setSidebarOpen,
   } = useAppStore();
 
@@ -94,6 +96,16 @@ export function App() {
       null
     );
   }, [workspace, activeFyId]);
+
+  const activeUser = useMemo(() => {
+    if (!workspace || workspace.users.length === 0) return null;
+    return workspace.users.find((u) => u.id === activeUserId) ?? workspace.users[0] ?? null;
+  }, [workspace, activeUserId]);
+
+  const activeRole = useMemo(() => {
+    if (!workspace || !activeUser) return null;
+    return workspace.rolesPermissions.find((r) => r.id === activeUser.role_id) ?? null;
+  }, [workspace, activeUser]);
 
   const currentNav = navItems.find((item) => item.id === activeRoute) ?? navItems[0]!;
 
@@ -226,6 +238,31 @@ export function App() {
               </kbd>
             </button>
 
+            {workspace && activeUser && workspace.users.length > 0 && (
+              <label
+                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+                style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-color)' }}
+              >
+                <Users className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                <select
+                  aria-label="Switch active operator user"
+                  value={activeUser.id}
+                  onChange={(e) => setActiveUserId(e.target.value)}
+                  className="bg-transparent font-semibold outline-none"
+                >
+                  {workspace.users.map((u) => {
+                    const roleName =
+                      workspace.rolesPermissions.find((r) => r.id === u.role_id)?.name ?? 'User';
+                    return (
+                      <option key={u.id} value={u.id} className="text-black">
+                        {u.display_name} ({roleName})
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            )}
+
             {workspace && activeFy && (
               <label
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
@@ -335,6 +372,9 @@ export function App() {
               <EmployeesView
                 workspace={workspace!}
                 company={company}
+                activeFy={activeFy}
+                activeRole={activeRole}
+                actorUserId={activeUser?.id ?? 'usr-owner'}
                 onRefresh={refreshWorkspace}
               />
             ) : activeRoute === 'worklog' ? (
@@ -358,9 +398,11 @@ export function App() {
                 workspace={workspace!}
                 company={company}
                 activeFy={activeFy}
+                activeRole={activeRole}
                 theme={theme}
                 onThemeChange={setTheme}
                 onSelectFy={setActiveFyId}
+                onSelectUser={setActiveUserId}
                 onRefresh={refreshWorkspace}
                 onClockSkew={setClockSkewStatus}
               />

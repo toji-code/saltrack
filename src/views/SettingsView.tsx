@@ -6,14 +6,21 @@ import {
   Lock,
   ShieldCheck,
   Upload,
+  Users,
 } from 'lucide-react';
+import {
+  GOOGLE_OAUTH_TESTING_NOTICE,
+  getOAuthAdapter,
+} from '../auth/oauthAdapter';
 import type { DateFormat, NumberLocale, RoundingRule } from '../core/money';
 import {
   DEFAULT_PERFORMANCE_POINTS_WEIGHTS,
   type Company,
   type FinancialYear,
   type PerformancePointsWeights,
+  type RolePermissions,
   type ThemeMode,
+  type User,
 } from '../core/types';
 import {
   applyStagedBackup,
@@ -32,6 +39,22 @@ import {
   wrapDekWithPassphrase,
   type HashedSecurityQuestion,
 } from '../security/crypto';
+import {
+  DEFAULT_RETENTION_COUNT,
+  listDriveBackups,
+  pruneOldDriveBackups,
+  stageRestoreFromDrive,
+  uploadEncryptedBackupToDrive,
+  type DriveBackupFile,
+  type DriveBackupSpace,
+} from '../security/driveSync';
+import {
+  ALL_PERMISSION_KEYS,
+  PERMISSION_LABELS,
+  createDefaultRoleRecords,
+  hasPermission,
+  toggleRolePermission,
+} from '../security/rbac';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
 import { downloadTextFile } from '../utils/export';
@@ -40,9 +63,11 @@ interface SettingsViewProps {
   workspace: WorkspaceSnapshot;
   company: Company;
   activeFy: FinancialYear;
+  activeRole: RolePermissions | null;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
   onSelectFy: (fyId: string) => void;
+  onSelectUser: (userId: string) => void;
   onRefresh: () => Promise<void>;
   onClockSkew: (status: ClockSkewStatus) => void;
 }
@@ -51,12 +76,18 @@ export function SettingsView({
   workspace,
   company,
   activeFy,
+  activeRole,
   theme,
   onThemeChange,
   onSelectFy,
+  onSelectUser,
   onRefresh,
   onClockSkew,
 }: SettingsViewProps) {
+  const canExportBackup = hasPermission(activeRole, 'exportBackup');
+  const canManageUsers = hasPermission(activeRole, 'manageUsers');
+  const oauthAdapter = getOAuthAdapter();
+  const oauthStatus = oauthAdapter.getStatus();
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,6 +126,175 @@ export function SettingsView({
   const [backupPassword, setBackupPassword] = useState('');
   const [stagedRestore, setStagedRestore] = useState<StagedRestoreComparison | null>(null);
   const [busyRestore, setBusyRestore] = useState(false);
+
+  // Google Drive Sync state
+  const [driveSpace, setDriveSpace] = useState<DriveBackupSpace>('appDataFolder');
+  const [retentionCount, setRetentionCount] = useState<number>(DEFAULT_RETENTION_COUNT);
+  const [driveConnected, setDriveConnected] = useState<boolean>(oauthStatus.authenticated);
+  const [driveFiles, setDriveFiles] = useState<DriveBackupFile[]>([]);
+  const [busyDrive, setBusyDrive] = useState(false);
+
+  // Local RBAC / Operator Users state
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserRoleId, setNewUserRoleId] = useState(workspace.rolesPermissions[0]?.id ?? '');
+
+  const deriveBackupKey = async (): Promise<Uint8Array> => {
+    const encoded = new TextEncoder().encode(backupPassword.trim());
+    const hashBuf = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+    return new Uint8Array(hashBuf);
+  };
+
+  const handleDriveSignIn = async () => {
+    setError(null);
+    setFeedback(null);
+    try {
+      await oauthAdapter.signIn();
+      setDriveConnected(true);
+      setFeedback('Connected to Google Drive via OAuth 2.0.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google OAuth sign-in failed.');
+    }
+  };
+
+  const handleDriveSignOut = async () => {
+    await oauthAdapter.signOut();
+    setDriveConnected(false);
+    setDriveFiles([]);
+    setFeedback('Signed out from Google Drive.');
+  };
+
+  const handleDriveUpload = async () => {
+    setError(null);
+    if (!canExportBackup) {
+      setError('RBAC: Export / Backup permission required.');
+      return;
+    }
+    if (backupPassword.trim().length < 4) {
+      setError('Enter a backup encryption passphrase (min 4 chars) before uploading.');
+      return;
+    }
+    const token = await oauthAdapter.getAccessToken();
+    if (!token) {
+      setError('Connect Google Drive first.');
+      return;
+    }
+    setBusyDrive(true);
+    try {
+      const key = await deriveBackupKey();
+      const payload = await exportEncryptedBackup(getStorageAdapter(), key);
+      const name = `saltrack-${new Date().toISOString().replace(/[:.]/g, '-')}.saltrack`;
+      await uploadEncryptedBackupToDrive(payload, name, { accessToken: token, space: driveSpace });
+      await pruneOldDriveBackups({ accessToken: token, space: driveSpace, keepCount: retentionCount });
+      const files = await listDriveBackups({ accessToken: token, space: driveSpace });
+      setDriveFiles(files);
+      setFeedback(`Uploaded encrypted snapshot to ${driveSpace} (retaining last ${retentionCount}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google Drive upload failed.');
+    } finally {
+      setBusyDrive(false);
+    }
+  };
+
+  const handleDriveRefreshList = async () => {
+    setError(null);
+    const token = await oauthAdapter.getAccessToken();
+    if (!token) {
+      setError('Connect Google Drive first.');
+      return;
+    }
+    setBusyDrive(true);
+    try {
+      const files = await listDriveBackups({ accessToken: token, space: driveSpace });
+      setDriveFiles(files);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to list Drive backups.');
+    } finally {
+      setBusyDrive(false);
+    }
+  };
+
+  const handleDriveStageRestore = async (fileId: string) => {
+    setError(null);
+    if (backupPassword.trim().length < 4) {
+      setError('Enter the backup encryption passphrase to decrypt and stage this snapshot.');
+      return;
+    }
+    const token = await oauthAdapter.getAccessToken();
+    if (!token) return;
+    setBusyDrive(true);
+    try {
+      const key = await deriveBackupKey();
+      const comparison = await stageRestoreFromDrive({
+        fileId,
+        accessToken: token,
+        encryptionKey: key,
+        liveAdapter: getStorageAdapter(),
+      });
+      setStagedRestore(comparison);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Drive backup validation failed.');
+    } finally {
+      setBusyDrive(false);
+    }
+  };
+
+  const handleEnsureDefaultRoles = async () => {
+    setError(null);
+    if (!canManageUsers) {
+      setError('RBAC: Manage Users permission required.');
+      return;
+    }
+    const defaults = createDefaultRoleRecords(company.id, new Date().toISOString(), (name) =>
+      makeEntityId(`role-${name.toLowerCase()}`),
+    );
+    const existingNames = new Set(workspace.rolesPermissions.map((r) => r.name.toLowerCase()));
+    const missing = defaults.filter((r) => !existingNames.has(r.name.toLowerCase()));
+    if (missing.length === 0) {
+      setFeedback('All 4 default RBAC roles already exist.');
+      return;
+    }
+    await getStorageAdapter().rolesPermissions.upsertMany(missing);
+    setFeedback(`Added ${missing.length} default RBAC role(s).`);
+    await onRefresh();
+  };
+
+  const handleToggleRolePerm = async (role: RolePermissions, key: typeof ALL_PERMISSION_KEYS[number]) => {
+    if (!canManageUsers) {
+      setError('RBAC: Manage Users permission required.');
+      return;
+    }
+    const current = hasPermission(role, key);
+    const updated = toggleRolePermission(role, key, !current);
+    await getStorageAdapter().rolesPermissions.upsert(updated);
+    await onRefresh();
+  };
+
+  const handleAddOperatorUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!canManageUsers) {
+      setError('RBAC: Manage Users permission required.');
+      return;
+    }
+    if (!newUserName.trim()) return;
+    const now = new Date().toISOString();
+    const user: User = {
+      id: makeEntityId('usr'),
+      company_id: company.id,
+      role_id: newUserRoleId || workspace.rolesPermissions[0]?.id || 'role-staff',
+      display_name: newUserName.trim(),
+      email: null,
+      pin_hash: null,
+      is_active: 1,
+      is_deleted: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    await getStorageAdapter().users.upsert(user);
+    setNewUserName('');
+    setFeedback(`Added operator "${user.display_name}".`);
+    await onRefresh();
+  };
 
   const recoveryCheck = validateAppLockRecovery({
     totpEnabled,
@@ -604,11 +804,12 @@ export function SettingsView({
           />
           <button
             type="button"
+            disabled={!canExportBackup}
             onClick={handleExportBackup}
-            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
           >
-            <Download className="h-3.5 w-3.5" /> Download `.saltrack`
+            <Download className="h-3.5 w-3.5" /> {canExportBackup ? 'Download .saltrack' : 'Locked (RBAC)'}
           </button>
           <label
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-semibold"
@@ -619,15 +820,216 @@ export function SettingsView({
           </label>
         </div>
 
-        {/* Google Drive placeholder (Phase 1.4) */}
+        {/* Google Drive Encrypted Backup Controls */}
         <div
-          className="mt-4 flex items-center gap-3 rounded-lg border p-3 text-xs"
+          className="mt-4 space-y-3 rounded-lg border p-4 text-xs"
           style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
         >
-          <Cloud className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-          <div>
-            <strong>Google Drive Sync (`appDataFolder` + `SalTrack Backups/`):</strong> Connecting in Phase 1.4 via dual OAuth 2.0 adapter (loopback for Tauri desktop, HTTPS redirect for Web).
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold">
+              <Cloud className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>Google Drive Encrypted Sync ({oauthStatus.modeDescription})</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Google Drive backup folder space"
+                value={driveSpace}
+                onChange={(e) => setDriveSpace(e.target.value as DriveBackupSpace)}
+                className="rounded border px-2 py-1 text-xs"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+              >
+                <option value="appDataFolder">Hidden appDataFolder</option>
+                <option value="visibleFolder">Visible SalTrack Backups/</option>
+              </select>
+              <label className="inline-flex items-center gap-1">
+                <span>Keep</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={retentionCount}
+                  onChange={(e) => setRetentionCount(Math.max(1, Number(e.target.value) || 10))}
+                  className="w-14 rounded border px-1.5 py-1 text-xs font-mono"
+                  style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+                />
+              </label>
+              {!driveConnected ? (
+                <button
+                  type="button"
+                  onClick={handleDriveSignIn}
+                  className="rounded border px-2.5 py-1 font-semibold"
+                  style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                >
+                  Connect Google Drive
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={busyDrive || !canExportBackup}
+                    onClick={handleDriveUpload}
+                    className="rounded px-2.5 py-1 font-semibold disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+                  >
+                    Upload Snapshot
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyDrive}
+                    onClick={handleDriveRefreshList}
+                    className="rounded border px-2.5 py-1 font-semibold"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    Refresh List
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDriveSignOut}
+                    className="rounded border px-2.5 py-1"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    Disconnect
+                  </button>
+                </>
+              )}
+            </div>
           </div>
+
+          {oauthStatus.warning && (
+            <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              {oauthStatus.warning}
+            </p>
+          )}
+          <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            {GOOGLE_OAUTH_TESTING_NOTICE}
+          </p>
+
+          {driveFiles.length > 0 && (
+            <ul className="divide-y rounded border" style={{ borderColor: 'var(--border-color)' }}>
+              {driveFiles.map((f) => (
+                <li key={f.id} className="flex items-center justify-between px-3 py-2">
+                  <div>
+                    <div className="font-mono font-semibold">{f.name}</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                      {f.createdTime} · {f.sizeBytes} bytes · {f.space}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDriveStageRestore(f.id)}
+                    className="rounded border px-2.5 py-1 font-semibold"
+                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                  >
+                    Stage Restore
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {/* Local Multi-User RBAC & Operator Users */}
+      <section
+        className="rounded-xl border p-5"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <Users className="h-4 w-4" style={{ color: 'var(--accent)' }} /> Local Users &amp; RBAC Permission Matrix
+          </h2>
+          <button
+            type="button"
+            disabled={!canManageUsers}
+            onClick={handleEnsureDefaultRoles}
+            className="rounded-md border px-3 py-1 text-xs font-semibold disabled:opacity-50"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            Ensure 4 Default Roles
+          </button>
+        </div>
+
+        <div className="mt-3 overflow-x-auto rounded-lg border" style={{ borderColor: 'var(--border-color)' }}>
+          <table className="w-full text-left text-xs">
+            <thead style={{ backgroundColor: 'var(--bg-subtle)' }}>
+              <tr>
+                <th className="px-3 py-2 font-semibold">Role</th>
+                {ALL_PERMISSION_KEYS.map((key) => (
+                  <th key={key} className="px-2 py-2 text-center font-semibold">
+                    {PERMISSION_LABELS[key]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {workspace.rolesPermissions.map((role) => (
+                <tr key={role.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <td className="px-3 py-2 font-semibold">
+                    {role.name}
+                    {role.is_system_role === 1 ? ' (Protected)' : ''}
+                  </td>
+                  {ALL_PERMISSION_KEYS.map((key) => (
+                    <td key={key} className="px-2 py-2 text-center">
+                      <input
+                        type="checkbox"
+                        checked={hasPermission(role, key)}
+                        disabled={!canManageUsers || (role.is_system_role === 1 && role.name === 'Owner')}
+                        onChange={() => handleToggleRolePerm(role, key)}
+                        aria-label={`${role.name} ${PERMISSION_LABELS[key]}`}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <form onSubmit={handleAddOperatorUser} className="mt-4 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={newUserName}
+            onChange={(e) => setNewUserName(e.target.value)}
+            placeholder="New operator display name"
+            className="rounded-md border px-3 py-1.5 text-xs"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          />
+          <select
+            aria-label="New operator role"
+            value={newUserRoleId || workspace.rolesPermissions[0]?.id || ''}
+            onChange={(e) => setNewUserRoleId(e.target.value)}
+            className="rounded-md border px-2.5 py-1.5 text-xs"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          >
+            {workspace.rolesPermissions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={!canManageUsers}
+            className="rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            {canManageUsers ? '+ Add Operator' : 'Locked (RBAC)'}
+          </button>
+        </form>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {workspace.users.map((u) => (
+            <button
+              key={u.id}
+              type="button"
+              onClick={() => onSelectUser(u.id)}
+              className="rounded-full border px-3 py-1 text-xs font-medium"
+              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+            >
+              Switch to: <strong>{u.display_name}</strong> (
+              {workspace.rolesPermissions.find((r) => r.id === u.role_id)?.name ?? 'User'})
+            </button>
+          ))}
         </div>
       </section>
 
