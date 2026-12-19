@@ -69,11 +69,19 @@ Same codebase, phased delivery:
 
 | Phase | Platform | Packaging / Hosting | Status |
 | :--- | :--- | :--- | :--- |
-| **Phase 1 (Primary MVP)** | Windows Desktop | `.exe` / `.msi` (offline-first, Tauri v2) | Planned Next |
-| **Phase 2** | Web / PWA | Cloudflare Pages (`*.pages.dev`) | Planned |
-| **Phase 3** | Linux & macOS | `.AppImage` / `.deb` & `.dmg` via GitHub Actions | Planned |
+| **Phase 1 (MVP Core)** | Windows Desktop & Shared UI | Tauri v2 + React 19 + Vite 6 + Tailwind v4 | Code-Complete (v0.1.0-alpha) |
+| **Phase 2 (Web / PWA)** | Web / PWA | Cloudflare Pages (`*.pages.dev`, SW v2, chunk-split) | Ready to Deploy |
+| **Phase 3 (Desktop IPC & CI)** | Windows, Linux & macOS | Rust IPC scaffold + GitHub Actions `release.yml` | Ready to Tag / Build |
 | **Phase 4** | Android & iOS | `.apk` / `.aab` & iOS via Tauri v2 Mobile | Planned |
-| **V2 (Post-MVP)** | Cloud Team Sync & ESS | Supabase Free Tier live sync, photo proofs, rework penalties, ESS portal, regional language packs | Explicitly Deferred |
+| **V2 (Post-MVP)** | Cloud Team Sync & ESS | Supabase Free Tier live sync, photo proofs, ESS portal | Explicitly Deferred |
+
+### Current Alpha Verification Snapshot (`v0.1.0-alpha`)
+- **Unit Tests:** 15 test files — **57 / 57 passing** (Vitest)
+- **TypeScript (`tsc --noEmit`):** 0 errors (strict mode)
+- **ESLint:** 0 errors, 0 warnings
+- **Production Bundle:** Main entry `~273 kB` (`~84 kB` gzip), 0 chunk-size warnings, lazy-loaded views & modals
+- **Languages:** English (`en`) & Hindi (`hi` starter pack) with pluggable fallback system
+- **Security Audit:** Zero `parseFloat` money math, zero hard-deletes on `ledger_entries`/`audit_log`, zero tracked secrets/DB files
 
 ---
 

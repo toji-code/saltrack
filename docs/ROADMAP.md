@@ -24,18 +24,28 @@ All platforms share **one React + TypeScript + Vite codebase** with strict adapt
 **Target:** `*.pages.dev` (static hosting, free tier)
 
 - [x] **Phase 2.1 PWA & Cloudflare Pages Config:** `manifest.webmanifest`, minimal offline `sw.js` (production web builds only, skipped on Tauri), `_headers` (security headers + CSP for Google APIs), `_redirects` (SPA routing), `.env.example`, and Cloudflare Pages deploy docs.
+- [x] **Phase 2.2 Web Crypto Field Encryption:** `src/security/webFieldCrypto.ts` transparent AES-GCM 256-bit field encryption wrapper wired into `DexieStorageAdapter`.
+- [x] **Phase 2.3 Code-Splitting & Bundle Optimization:** Lazy-loaded views/modals, theme-aware `ViewLoadingSkeleton`, Rollup `manualChunks`, and `sw.js` `v2` caching.
+- [x] **Phase 2.4 Multi-Currency FX Engine:** `src/core/fxReport.ts` locked `exchange_rate_e6` consolidation, Forward-Only FX table, and Consolidated vs. Native toggles.
+- [x] **Phase 2.5 Immutable Audit Log Viewer:** `AuditLogView` with Actor/Entity/Action/Past-FY filters, diff badges, and CSV export.
+- [x] **Phase 2.6 Employee Lifecycle Profile Drawer:** `EmployeeProfileDrawer` with 5 tabs, running balance ledger, A4/80mm statement print, and WhatsApp share.
+- [x] **Phase 2.7 Factory/Contractor CSV Registers:** Muster Roll (`P`/`½`/`A`/`OT`), Wage Register, and Advance/Loan Outstanding CSV exports with UTF-8 BOM & disclaimer.
+- [x] **Phase 2.8 Multi-Language i18n Packs:** Pluggable `en`/`hi` dictionary system with English fallback and `{placeholder}` interpolation.
 - [x] Implement `IndexedDB (Dexie.js)` `StorageAdapter` (14 tables + atomic `rw` transactions).
 - [x] Implement `Google Identity Services` HTTPS redirect `OAuthAdapter`.
-- [ ] Add Web Crypto AES-GCM field/payload encryption wrapper inside `DexieStorageAdapter`.
 - [ ] Complete **Google OAuth public verification checklist** (homepage, privacy policy URL, scope justification video) prior to broad public launch.
 
 ---
 
-## Phase 3 — Linux & macOS Desktop Builds
+## Phase 3 — Desktop Rust IPC, Approval Prep & Cross-Platform Builds
 
-**Artifacts:** `.AppImage` / `.deb` (Linux) & `.dmg` (macOS) via GitHub Actions
+**Artifacts:** `.exe` / `.msi` (Windows), `.AppImage` / `.deb` (Linux) & `.dmg` (macOS) via GitHub Actions
 
+- [x] **Phase 3.1 Rust IPC Scaffold:** `src-tauri/src/keychain.rs` (`KEYRING_UNAVAILABLE` Linux fallback), `src-tauri/src/db.rs` (14-table SQLCipher command scaffold), registered in `lib.rs` and wired into `sqliteAdapter.ts`.
+- [x] **Phase 3.2 Optional Work Log Approval & Rework Tracking:** Backward-compatible `approval_status` & `rejected_qty_scaled`, `bigint` netting in `payrollEngine.ts`, and RBAC-guarded Approve/Reject quick actions.
+- [x] **Phase 3.3 Alpha Audit & Release Prep:** `CHANGELOG.md`, zero-float / zero-hard-delete / zero-secret grep verification, and synced docs (**15 test files, 57 passing tests**).
 - [x] Set up `.github/workflows/release.yml` matrix workflow (`windows-latest`, `ubuntu-22.04`, `macos-latest`) triggered on `workflow_dispatch` or `v*` tags to draft GitHub Releases via `tauri-apps/tauri-action`.
+- [ ] Verify native Cargo/SQLCipher compilation locally (after installing Rust + MSVC Build Tools) or via `.github/workflows/release.yml`.
 - [ ] Verify **Linux Secret Service fallback** (explicit passphrase prompt when keyring is absent—never crash).
 - [ ] Verify macOS Keychain DEK wrapping and document Gatekeeper prompts for early unsigned builds.
 
