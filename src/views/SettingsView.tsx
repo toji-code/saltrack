@@ -67,6 +67,7 @@ import {
   hasPermission,
   toggleRolePermission,
 } from '../security/rbac';
+import { AVAILABLE_LOCALES, t, type LanguageCode } from '../lib/i18n';
 import { useAppStore } from '../store/useAppStore';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
@@ -100,6 +101,8 @@ export function SettingsView({
   const canExportBackup = hasPermission(activeRole, 'exportBackup');
   const canManageUsers = hasPermission(activeRole, 'manageUsers');
   const configureAppLock = useAppStore((s) => s.configureAppLock);
+  const language = useAppStore((s) => s.language);
+  const setLanguage = useAppStore((s) => s.setLanguage);
   const oauthAdapter = getOAuthAdapter();
   const oauthStatus = oauthAdapter.getStatus();
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -623,6 +626,22 @@ export function SettingsView({
             >
               <option value="DD/MM/YYYY">DD/MM/YYYY</option>
               <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold">{t('settings.language')}</label>
+            <select
+              aria-label="Interface language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              className="mt-1 w-full rounded-md border px-2.5 py-1.5 text-sm"
+              style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+            >
+              {AVAILABLE_LOCALES.map((loc) => (
+                <option key={loc.code} value={loc.code}>
+                  {loc.label}
+                </option>
+              ))}
             </select>
           </div>
           <div>

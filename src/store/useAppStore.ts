@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { DateFormat, NumberLocale, RoundingRule } from '../core/money';
 import type { ThemeMode } from '../core/types';
 import type { IdleTimeoutOption } from '../hooks/useIdleLock';
+import { setLocale, type LanguageCode } from '../lib/i18n';
 import type { HashedSecurityQuestion } from '../security/crypto';
 
 export type NavRoute = 'dashboard' | 'employees' | 'worklog' | 'ledger' | 'audit' | 'settings';
@@ -20,6 +21,7 @@ export const SAMPLE_FY_OPTIONS: readonly ActiveFyOption[] = [
 interface AppState {
   activeRoute: NavRoute;
   theme: ThemeMode;
+  language: LanguageCode;
   activeFyId: string;
   activeUserId: string | null;
   numberLocale: NumberLocale;
@@ -38,6 +40,7 @@ interface AppState {
 
   setActiveRoute: (route: NavRoute) => void;
   setTheme: (theme: ThemeMode) => void;
+  setLanguage: (language: LanguageCode) => void;
   setActiveFyId: (fyId: string) => void;
   setActiveUserId: (userId: string | null) => void;
   setNumberLocale: (locale: NumberLocale) => void;
@@ -58,6 +61,7 @@ interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   activeRoute: 'dashboard',
   theme: 'light',
+  language: 'en',
   activeFyId: 'fy-2026-27',
   activeUserId: null,
   numberLocale: 'indian',
@@ -75,6 +79,10 @@ export const useAppStore = create<AppState>((set) => ({
 
   setActiveRoute: (activeRoute) => set({ activeRoute, sidebarOpen: false }),
   setTheme: (theme) => set({ theme }),
+  setLanguage: (language) => {
+    setLocale(language);
+    set({ language });
+  },
   setActiveFyId: (activeFyId) => set({ activeFyId }),
   setActiveUserId: (activeUserId) => set({ activeUserId }),
   setNumberLocale: (numberLocale) => set({ numberLocale }),

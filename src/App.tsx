@@ -60,6 +60,7 @@ export function App() {
   const {
     activeRoute,
     theme,
+    language,
     activeFyId,
     activeUserId,
     sidebarOpen,
@@ -116,6 +117,9 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // Touch `language` so React re-renders translated labels immediately on locale switch
+  void language;
 
   const navItems: readonly NavItem[] = [
     { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
@@ -386,7 +390,7 @@ export function App() {
           >
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Viewing Archived FY: {activeFy.label} — edits will trigger an Impact Preview before updating forward opening balances.
+              {t('fy.nonCurrentBanner', { fy: activeFy.label })}
             </span>
           </div>
         )}
