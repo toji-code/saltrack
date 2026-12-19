@@ -20,6 +20,12 @@ const en = {
   'theme.highContrast': 'High Contrast',
   'platform.label': 'Runtime Platform',
   'storage.label': 'Storage Adapter',
+  'lock.title': 'Workspace Locked',
+  'lock.recoveryTitle': 'App Lock 2FA Recovery',
+  'lock.lockNow': 'Lock Now',
+  'privacy.title': 'Privacy Policy & Legal Disclaimer',
+  'privacy.link': 'Privacy & Legal',
+  'search.placeholder': 'Search',
   'legal.disclaimer':
     'SalTrack is a business recordkeeping and payroll calculation tool — not certified tax or statutory filing software.',
 } as const;

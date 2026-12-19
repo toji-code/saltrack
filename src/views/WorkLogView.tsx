@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ClipboardPlus, Layers, Trash2 } from 'lucide-react';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
+import { TablePagination } from '../components/TablePagination';
 import {
   computeFyRolloverPreviewDiff,
   type FyRolloverPreviewDiff,
@@ -71,10 +72,12 @@ export function WorkLogView({
   const [bulkQtyMap, setBulkQtyMap] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // History filters
+  // History filters & pagination (keeps 10,000+ rows snappy)
   const [filterEmp, setFilterEmp] = useState('all');
   const [filterUnit, setFilterUnit] = useState('all');
   const [filterDate, setFilterDate] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const PAGE_SIZE = 100;
 
   // Pending past-FY impact preview
   const [pendingDiff, setPendingDiff] = useState<FyRolloverPreviewDiff | null>(null);
@@ -378,6 +381,11 @@ export function WorkLogView({
       return true;
     });
   }, [workspace.workLogs, activeFy.id, filterEmp, filterUnit, filterDate]);
+
+  const paginatedHistory = useMemo(() => {
+    const start = (historyPage - 1) * PAGE_SIZE;
+    return filteredHistory.slice(start, start + PAGE_SIZE);
+  }, [filteredHistory, historyPage]);
 
   return (
     <div className="space-y-5">
@@ -708,7 +716,7 @@ export function WorkLogView({
               </tr>
             </thead>
             <tbody>
-              {filteredHistory.map((log) => {
+              {paginatedHistory.map((log) => {
                 const emp = empMap.get(log.employee_id);
                 const unit = unitMap.get(log.unit_id);
                 return (
@@ -749,6 +757,12 @@ export function WorkLogView({
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={filteredHistory.length}
+          pageSize={PAGE_SIZE}
+          currentPage={historyPage}
+          onPageChange={setHistoryPage}
+        />
       </section>
 
       <FyImpactPreviewModal

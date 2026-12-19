@@ -55,6 +55,7 @@ import {
   hasPermission,
   toggleRolePermission,
 } from '../security/rbac';
+import { useAppStore } from '../store/useAppStore';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
 import { downloadTextFile } from '../utils/export';
@@ -86,6 +87,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const canExportBackup = hasPermission(activeRole, 'exportBackup');
   const canManageUsers = hasPermission(activeRole, 'manageUsers');
+  const configureAppLock = useAppStore((s) => s.configureAppLock);
   const oauthAdapter = getOAuthAdapter();
   const oauthStatus = oauthAdapter.getStatus();
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -396,6 +398,14 @@ export function SettingsView({
     const envelope = await wrapDekWithPassphrase(dek, lockPin.trim());
     const keyStore = new WebKeyStore();
     await keyStore.setWrappedDek(envelope);
+    configureAppLock({
+      enabled: true,
+      idleTimeout,
+      totpEnabled,
+      totpSecretBase32: totpSecret,
+      gmailRecoveryVerified: gmailVerified,
+      securityQuestions: hashedQuestions,
+    });
     setAppLockEnabled(true);
     setLockPin('');
     setFeedback(`Optional App Lock enabled (${recoveryCheck.configuredCount}/3 recovery methods configured, idle timeout: ${idleTimeout}).`);

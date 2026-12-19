@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Contrast,
   LayoutDashboard,
+  Lock,
   Menu,
   Monitor,
   Moon,
@@ -15,10 +16,13 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AppLockOverlay } from './components/AppLockOverlay';
 import { ClockSkewModal } from './components/ClockSkewModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { OnboardingView } from './components/OnboardingView';
+import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import type { ThemeMode } from './core/types';
+import { useIdleLock } from './hooks/useIdleLock';
 import { t } from './lib/i18n';
 import type { ClockSkewStatus } from './security/clockSkew';
 import { getStorageAdapter } from './storage';
@@ -43,15 +47,31 @@ export function App() {
     activeFyId,
     activeUserId,
     sidebarOpen,
+    appLockEnabled,
+    isLocked,
+    idleTimeout,
+    totpEnabled,
+    totpSecretBase32,
+    gmailRecoveryVerified,
+    securityQuestions,
     setActiveRoute,
     setTheme,
     setActiveFyId,
     setActiveUserId,
     setSidebarOpen,
+    setIsLocked,
   } = useAppStore();
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [clockSkewStatus, setClockSkewStatus] = useState<ClockSkewStatus | null>(null);
+
+  useIdleLock({
+    enabled: appLockEnabled,
+    isLocked,
+    timeoutOption: idleTimeout,
+    onIdle: () => setIsLocked(true),
+  });
 
   const adapter = useMemo(() => getStorageAdapter(), []);
   const workspaceQuery = useWorkspaceData();
@@ -65,12 +85,16 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Global Ctrl+K / Cmd+K search shortcut
+  // Global Ctrl+K / Cmd+K search and Escape modal close shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setPrivacyOpen(false);
+        setClockSkewStatus(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -225,6 +249,18 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {appLockEnabled && (
+              <button
+                type="button"
+                onClick={() => setIsLocked(true)}
+                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold"
+                style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t('lock.lockNow')}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
@@ -412,14 +448,22 @@ export function App() {
 
         {/* Legal Disclaimer Footer */}
         <footer
-          className="border-t px-4 py-2 text-center text-xs sm:px-6"
+          className="flex flex-wrap items-center justify-center gap-2 border-t px-4 py-2 text-center text-xs sm:px-6"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',
             color: 'var(--text-secondary)',
           }}
         >
-          {t('legal.disclaimer')}
+          <span>{t('legal.disclaimer')}</span>
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="font-semibold underline"
+            style={{ color: 'var(--accent)' }}
+          >
+            {t('privacy.link')}
+          </button>
         </footer>
       </div>
 
@@ -431,7 +475,19 @@ export function App() {
         onNavigate={setActiveRoute}
       />
 
+      <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+
       <ClockSkewModal status={clockSkewStatus} onClose={() => setClockSkewStatus(null)} />
+
+      <AppLockOverlay
+        isLocked={appLockEnabled && isLocked}
+        totpEnabled={totpEnabled}
+        totpSecretBase32={totpSecretBase32}
+        gmailRecoveryVerified={gmailRecoveryVerified}
+        securityQuestions={securityQuestions}
+        onUnlock={() => setIsLocked(false)}
+        onClockSkew={setClockSkewStatus}
+      />
     </div>
   );
 }

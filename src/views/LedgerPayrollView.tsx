@@ -9,6 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
+import { PayslipPreviewModal } from '../components/PayslipPreviewModal';
+import { TablePagination } from '../components/TablePagination';
 import {
   computeFyRolloverPreviewDiff,
   type FyRolloverPreviewDiff,
@@ -40,9 +42,10 @@ import {
   DEFAULT_WHATSAPP_TEMPLATE,
   buildWhatsAppUrl,
   downloadTextFile,
-  openPrintPayslip,
   toCsv,
   type PayslipLayout,
+  type PrintablePayslipData,
+  type WhatsAppTemplateVars,
 } from '../utils/export';
 
 interface LedgerPayrollViewProps {
@@ -74,6 +77,13 @@ export function LedgerPayrollView({
   const [cycleEnd, setCycleEnd] = useState<string>(activeFy.end_date);
   const [printLayout, setPrintLayout] = useState<PayslipLayout>('a4');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const LEDGER_PAGE_SIZE = 100;
+  const [previewState, setPreviewState] = useState<{
+    data: PrintablePayslipData;
+    phone: string | null;
+    waVars: WhatsAppTemplateVars;
+  } | null>(null);
 
   // Advance / Loan Recorder modal
   const [advOpen, setAdvOpen] = useState(false);
@@ -529,6 +539,11 @@ export function LedgerPayrollView({
     [workspace.ledgerEntries, activeFy.id],
   );
 
+  const paginatedLedgerRows = useMemo(() => {
+    const start = (ledgerPage - 1) * LEDGER_PAGE_SIZE;
+    return fyLedgerRows.slice(start, start + LEDGER_PAGE_SIZE);
+  }, [fyLedgerRows, ledgerPage]);
+
   return (
     <div className="space-y-5">
       {/* Controls Bar */}
@@ -686,10 +701,19 @@ export function LedgerPayrollView({
                         </button>
                         <button
                           type="button"
-                          title={`Print ${printLayout} payslip`}
+                          title={`Preview & Print ${printLayout} payslip`}
                           onClick={() =>
-                            openPrintPayslip(
-                              {
+                            setPreviewState({
+                              phone: s.employee.phone,
+                              waVars: {
+                                name: s.employee.full_name,
+                                cycle: `${activeFy.label} (${formatDate(cycleStart, company.date_format)} - ${formatDate(cycleEnd, company.date_format)})`,
+                                gross: fmt(s.result.grossEarningsMinor),
+                                advances: fmt(s.result.totalRecoveredDeductionsMinor),
+                                net_due: fmt(s.netRemainingDueMinor),
+                                balance: fmt(s.result.unrecoveredCarryForwardMinor),
+                              },
+                              data: {
                                 companyName: company.name,
                                 employeeCode: s.employee.employee_code,
                                 employeeName: s.employee.full_name,
@@ -707,8 +731,7 @@ export function LedgerPayrollView({
                                 netPayable: fmt(s.netRemainingDueMinor),
                                 carryForward: fmt(s.result.unrecoveredCarryForwardMinor),
                               },
-                              printLayout,
-                            )
+                            })
                           }
                           className="rounded border p-1"
                           style={{ borderColor: 'var(--border-color)' }}
@@ -733,6 +756,12 @@ export function LedgerPayrollView({
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={fyLedgerRows.length}
+          pageSize={LEDGER_PAGE_SIZE}
+          currentPage={ledgerPage}
+          onPageChange={setLedgerPage}
+        />
       </section>
 
       {/* Immutable Ledger Entries & Linked Reversals */}
@@ -757,7 +786,7 @@ export function LedgerPayrollView({
               </tr>
             </thead>
             <tbody>
-              {fyLedgerRows.map((entry) => (
+              {paginatedLedgerRows.map((entry) => (
                 <tr key={entry.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
                   <td className="px-4 py-2 font-mono">{formatDate(entry.effective_date, company.date_format)}</td>
                   <td className="px-4 py-2 font-medium">{empMap.get(entry.employee_id)?.full_name ?? entry.employee_id}</td>
@@ -793,6 +822,12 @@ export function LedgerPayrollView({
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={fyLedgerRows.length}
+          pageSize={LEDGER_PAGE_SIZE}
+          currentPage={ledgerPage}
+          onPageChange={setLedgerPage}
+        />
       </section>
 
       {/* Advance / Loan Modal */}
@@ -987,6 +1022,16 @@ export function LedgerPayrollView({
             setCommitting(false);
           }
         }}
+      />
+
+      <PayslipPreviewModal
+        open={previewState !== null}
+        onClose={() => setPreviewState(null)}
+        data={previewState?.data ?? null}
+        phone={previewState?.phone ?? null}
+        initialLayout={printLayout}
+        waTemplate={waTemplate}
+        waVars={previewState?.waVars ?? null}
       />
     </div>
   );
