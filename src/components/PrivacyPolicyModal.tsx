@@ -75,7 +75,27 @@ export function PrivacyPolicyModal({ open, onClose }: PrivacyPolicyModalProps) {
           </div>
         </div>
 
-        <div className="mt-5 flex justify-end">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-xs">
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+              style={{ color: 'var(--accent)' }}
+            >
+              Public Privacy Page
+            </a>
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+              style={{ color: 'var(--accent)' }}
+            >
+              Terms of Service
+            </a>
+          </div>
           <button
             type="button"
             onClick={onClose}

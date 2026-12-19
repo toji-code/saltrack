@@ -518,14 +518,34 @@ export function App() {
           }}
         >
           <span>{t('legal.disclaimer')}</span>
-          <button
-            type="button"
-            onClick={() => setPrivacyOpen(true)}
-            className="font-semibold underline"
-            style={{ color: 'var(--accent)' }}
-          >
-            {t('privacy.link')}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              className="font-semibold underline"
+              style={{ color: 'var(--accent)' }}
+            >
+              {t('privacy.link')}
+            </button>
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              Privacy
+            </a>
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              Terms
+            </a>
+          </div>
         </footer>
       </div>
 
