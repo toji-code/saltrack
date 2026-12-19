@@ -1,0 +1,84 @@
+name: Release Desktop Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri:
+    name: Build Tauri v2 (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: "--target x86_64-pc-windows-msvc"
+          - platform: ubuntu-22.04
+            args: ""
+          - platform: macos-latest
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libsecret-1-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend checks
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build and draft GitHub Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: saltrack-v__VERSION__
+          releaseName: "SalTrack v__VERSION__"
+          releaseBody: |
+            ## SalTrack: Staff & Output Pay (by Saltrix)
+
+            Offline-first, encrypted dynamic & output-based payroll installers for Windows (`.exe` / `.msi`), Linux (`.AppImage` / `.deb`), and macOS (`.dmg`).
+
+            > **Early Unsigned Build Notice:** Early free releases are not yet code-signed.
+            > - **Windows SmartScreen:** Click *More info* → *Run anyway*.
+            > - **macOS Gatekeeper:** Right-click the app → *Open*, or allow it under *System Settings → Privacy & Security*.
+            > - Always verify downloaded file checksums before installing.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

@@ -87,27 +87,37 @@ Same codebase, phased delivery:
 
 ---
 
-## Quick Local Setup *(Placeholder)*
-
-> [!NOTE]
-> This repository is currently at the **specification, architecture, and repository scaffold stage**. Application code (`src/` and `src-tauri/`) will be initialized in the next milestone.
-
-Once the Tauri v2 + Vite project is scaffolded, local development will follow:
+## Quick Local Setup
 
 ```bash
-# Prerequisites: Node.js LTS, Rust (stable via rustup), platform Tauri v2 build tools
+# Prerequisites: Node.js LTS, Rust (stable via rustup for desktop builds)
 git clone https://github.com/toji-code/saltrack.git
 cd saltrack
 
-# Install dependencies (available after scaffold commit)
+# Install dependencies
 npm install
 
 # Run Web/PWA dev server
 npm run dev
 
-# Run Windows / Desktop Tauri v2 app
-npm run tauri dev
+# Run checks & unit tests
+npm run typecheck
+npm run lint
+npm test
+
+# Run Windows / Desktop Tauri v2 app (requires Rust + MSVC Build Tools)
+npm run tauri:dev
 ```
+
+## Deploy to Cloudflare Pages (Free Tier Web / PWA)
+
+1. Connect the GitHub repository (`toji-code/saltrack`) in **Cloudflare Dashboard → Workers & Pages → Create → Pages**.
+2. Configure the build settings:
+   - **Framework preset:** `Vite`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+3. *(Optional)* Add environment variable `VITE_GOOGLE_CLIENT_ID` (see [`.env.example`](.env.example)) to enable Google Drive encrypted backup sync. Leave blank to run purely offline with local `.saltrack` exports.
+4. Security headers (`public/_headers`), SPA routing (`public/_redirects`), PWA manifest (`public/manifest.webmanifest`), and the offline Service Worker (`public/sw.js`) are copied into `dist/` automatically on build.
 
 ---
 

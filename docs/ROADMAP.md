@@ -9,34 +9,13 @@ All platforms share **one React + TypeScript + Vite codebase** with strict adapt
 **Artifact:** `.exe` / `.msi` (offline-first, Tauri v2)
 
 ### Milestones
-1. **Repository & Spec Lock** *(Complete)* — Hardened specification (`SCOPE.md`), architecture, logical schema, security policy, and GitHub templates.
-2. **Project Scaffold & Adapter Foundations**
-   - Initialize Vite + React + TypeScript + Tailwind CSS + Zustand + TanStack Query + Zod.
-   - Initialize Tauri v2 Rust shell with SQLite + SQLCipher (AES-256) and OS Keychain / DPAPI wrapping a random DEK.
-   - Define `StorageAdapter`, `KeyManagerAdapter`, `OAuthAdapter`, `BackupAdapter`, and `ClockGuard`.
-3. **Core Payroll Engine (Pure Integer/BigInt Math)**
-   - Implement strict rate hierarchy (`Employee > Role > Global Unit`) and effective dating.
-   - Implement deterministic calculation order across all 7 work modes + custom pay cycles.
-   - Implement deduction priority order, automatic unrecovered debit rollover, and locked FX snapshots.
-4. **Core Features & Hardened Workflows**
-   - Onboarding with 5 Industry Templates + 1-Click *"Try with Sample Data"* demo workspace.
-   - Employees (soft-archive lifecycle, unique/soft-warn Employee Code/Phone/KYC IDs).
-   - Units (per-unit decimal precision), Rate Cards, Daily Work Logging (virtualized grid, `Tab`/`Enter`, `Ctrl+K`).
-   - Advances, Loans, Partial Split Payouts (Cash + Bank/UPI + reference ID), zero hard-deletes.
-   - Editable Fiscal Years with **Preview Impact & Confirm Diff Dialog**, atomic rollover, Persistent Active FY Banner, and immutable `audit_log`.
-   - Performance Points (configurable weights) & Unit Analytics (most produced, highest-earning, fastest/easiest unit).
-   - RBAC (`Owner`, `Manager`, `Accountant`, `Supervisor`) & Clock Skew Guard (`>5 min` backward jump warning).
-5. **Encryption, Optional App Lock & Backups**
-   - Optional App Lock (PIN/Biometric, disabled by default) with mandatory 2-of-3 recovery (TOTP `otpauth`, Gmail verification, hashed security questions) and idle auto-lock (`5m`/`15m`/`30m`/`Never`).
-   - Encrypted `.saltrack` export/import with SHA-256 checksum, staging verification, Compare Timestamps & Record Counts Dialog, and rolling `N` (`5–10`) versions.
-   - Google OAuth 2.0 loopback (`http://localhost:<port>`) / deep link (`saltrack://`) + Google Drive (`appDataFolder` + optional visible `SalTrack Backups/`).
-6. **Exports, Import, Accessibility & Release**
-   - Bulk CSV/Excel import with dry-run preview & row-level Zod validation (`papaparse`/`xlsx`).
-   - PDF payslips (`jspdf`/`pdfmake`) in **A4**, **A5**, and **80mm Thermal Receipt** formats.
-   - URL-encoded `wa.me` WhatsApp templates with customizable placeholders.
-   - Light / Dark / High-Contrast themes + i18n string wrapper (English first).
-   - Legal disclaimer displayed clearly.
-   - Package Windows `.exe` / `.msi` via GitHub Releases + Tauri Updater (document SmartScreen prompt for unsigned early builds).
+- [x] **1. Repository & Spec Lock** — Hardened specification (`SCOPE.md`), architecture, logical schema, security policy, and GitHub templates.
+- [x] **2. Project Scaffold & Adapter Foundations (Phase 1.1)** — Vite + React 19 + TypeScript (strict) + Tailwind CSS v4 + Zustand + TanStack Query + Zod + Dexie, Tauri v2 config (`src-tauri/`), exact `bigint` money math (`money.ts` + Vitest), 14-table types & Zod schemas, unified `StorageAdapter` (`DexieStorageAdapter` + `TauriSqliteStorageAdapter`).
+- [x] **3. Security Envelope, Backup Staging & Core Payroll Engine (Phase 1.2)** — AES-GCM / PBKDF2 / SHA-256 / TOTP (`otpauth`) envelope (`crypto.ts`), mandatory 2-of-3 recovery rule, `.saltrack` staging backup/restore (`backup.ts`), Clock Skew Guard (`clockSkew.ts`), deterministic rate precedence & all 7 work modes (`payrollEngine.ts`), FY rollover preview diff (`fyRollover.ts`), and 5 industry presets + sample workspace seeder (`templates.ts`).
+- [x] **4. Full Interactive UI Views (Phase 1.3)** — Dashboard, Employees & Rates, Daily Work Log (single + bulk grid), Ledger & Payroll (split payouts, reversals, advances/EMIs), Settings, Onboarding, `Ctrl+K` Global Search, Clock Skew & FY Impact Preview modals.
+- [x] **5. Google OAuth/Drive Backup, CSV Import & Local RBAC (Phase 1.4)** — Dual OAuth adapter (GIS Web + Tauri loopback stub), Google Drive REST v3 encrypted backup with `appDataFolder` + `SalTrack Backups/` & rolling retention, RFC-4180 CSV dry-run importer with Zod validation, and 4-role RBAC permission matrix.
+- [x] **6. App Lock Overlay, Print Preview & Performance Polish (Phase 1.5)** — Idle timeout watcher (`useIdleLock`), live App Lock overlay + 2-of-3 recovery flow, live A4/A5/80mm Payslip Print Preview & WhatsApp template modal, table pagination (`100` rows/page), `Escape` modal dismissal, expanded i18n wrapper, and Privacy Policy & Legal Disclaimer modal.
+- [ ] **7. Native Windows SQLCipher & OS Keychain Binding** — Requires Rust/MSVC toolchain on build machine (or GitHub Actions `release.yml` workflow) to compile `.exe` / `.msi` and bind native SQLCipher/DPAPI commands.
 
 ---
 
@@ -44,11 +23,11 @@ All platforms share **one React + TypeScript + Vite codebase** with strict adapt
 
 **Target:** `*.pages.dev` (static hosting, free tier)
 
-- Implement `IndexedDB (Dexie.js)` + `Web Crypto API (AES-GCM)` `StorageAdapter` with parity test suite.
-- Implement `Google Identity Services` HTTPS redirect `OAuthAdapter`.
-- Add Service Worker / PWA manifest for offline caching and update prompts.
-- Configure Cloudflare Pages build path ignores so docs-only commits do not consume free-tier build minutes.
-- Complete **Google OAuth public verification checklist** (homepage, privacy policy URL, scope justification video) prior to broad public launch.
+- [x] **Phase 2.1 PWA & Cloudflare Pages Config:** `manifest.webmanifest`, minimal offline `sw.js` (production web builds only, skipped on Tauri), `_headers` (security headers + CSP for Google APIs), `_redirects` (SPA routing), `.env.example`, and Cloudflare Pages deploy docs.
+- [x] Implement `IndexedDB (Dexie.js)` `StorageAdapter` (14 tables + atomic `rw` transactions).
+- [x] Implement `Google Identity Services` HTTPS redirect `OAuthAdapter`.
+- [ ] Add Web Crypto AES-GCM field/payload encryption wrapper inside `DexieStorageAdapter`.
+- [ ] Complete **Google OAuth public verification checklist** (homepage, privacy policy URL, scope justification video) prior to broad public launch.
 
 ---
 
@@ -56,9 +35,9 @@ All platforms share **one React + TypeScript + Vite codebase** with strict adapt
 
 **Artifacts:** `.AppImage` / `.deb` (Linux) & `.dmg` (macOS) via GitHub Actions
 
-- Set up GitHub Actions matrix workflows to compile and attach Linux & macOS bundles to GitHub Releases.
-- Verify **Linux Secret Service fallback** (explicit passphrase prompt when keyring is absent—never crash).
-- Verify macOS Keychain DEK wrapping and document Gatekeeper prompts for early unsigned builds.
+- [x] Set up `.github/workflows/release.yml` matrix workflow (`windows-latest`, `ubuntu-22.04`, `macos-latest`) triggered on `workflow_dispatch` or `v*` tags to draft GitHub Releases via `tauri-apps/tauri-action`.
+- [ ] Verify **Linux Secret Service fallback** (explicit passphrase prompt when keyring is absent—never crash).
+- [ ] Verify macOS Keychain DEK wrapping and document Gatekeeper prompts for early unsigned builds.
 
 ---
 
