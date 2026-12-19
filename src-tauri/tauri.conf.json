@@ -28,6 +28,13 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "msi"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "publisher": "Saltrix",
     "shortDescription": "Offline-first dynamic & output-based staff payroll",
     "longDescription": "SalTrack: Staff & Output Pay calculates earnings dynamically from actual work accomplished across any timeframe, unit type, currency, or industry workflow with encrypted local-first storage.",
