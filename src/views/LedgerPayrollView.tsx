@@ -47,9 +47,12 @@ import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
 import {
   DEFAULT_WHATSAPP_TEMPLATE,
+  buildAdvanceOutstandingCsv,
+  buildMusterRollCsv,
+  buildWageRegisterCsv,
   buildWhatsAppUrl,
   downloadTextFile,
-  toCsv,
+  type MusterStatus,
   type PayslipLayout,
   type PrintablePayslipData,
   type WhatsAppTemplateVars,
@@ -84,6 +87,7 @@ export function LedgerPayrollView({
   const [cycleEnd, setCycleEnd] = useState<string>(activeFy.end_date);
   const [printLayout, setPrintLayout] = useState<PayslipLayout>('a4');
   const [fxMode, setFxMode] = useState<ConsolidationMode>('consolidated');
+  const [reportDeptFilter, setReportDeptFilter] = useState<string>('all');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [ledgerPage, setLedgerPage] = useState(1);
   const LEDGER_PAGE_SIZE = 100;
@@ -508,36 +512,119 @@ export function LedgerPayrollView({
     await guardAndCommit(entry.employee_id, delta, `Reversal of ${entry.entry_kind}`, commit);
   };
 
+  const filteredReportSummaries = useMemo(() => {
+    if (reportDeptFilter === 'all') return employeeSummaries;
+    return employeeSummaries.filter((s) => s.employee.role_id === reportDeptFilter);
+  }, [employeeSummaries, reportDeptFilter]);
+
   const handleExportWageRegisterCsv = () => {
-    const headers = [
-      'Code',
-      'Employee',
-      'Work Mode',
-      'Opening Rollover',
-      'Gross Earnings',
-      'Bonus/Allowances',
-      'Recovered Deductions',
-      'Net Payable',
-      'Paid',
-      'Balance Due',
-      'Carry Forward Debit',
-    ];
-    const rows = employeeSummaries.map((s) => [
-      s.employee.employee_code,
-      s.employee.full_name,
-      s.employee.work_mode,
-      fmt(s.result.openingBalanceRolloverMinor),
-      fmt(s.result.grossEarningsMinor),
-      fmt(s.result.bonusesAndAllowancesMinor),
-      fmt(s.result.totalRecoveredDeductionsMinor),
-      fmt(s.result.netPayableMinor),
-      fmt(s.settledTotalMinor),
-      fmt(s.netRemainingDueMinor),
-      fmt(s.result.unrecoveredCarryForwardMinor),
-    ]);
+    const rows = filteredReportSummaries.map((s) => {
+      const empLedger = workspace.ledgerEntries.filter(
+        (l) =>
+          l.financial_year_id === activeFy.id &&
+          l.employee_id === s.employee.id &&
+          l.effective_date >= cycleStart &&
+          l.effective_date <= cycleEnd,
+      );
+      const advancesMinor = sumMinor(
+        empLedger
+          .filter((l) => l.entry_kind === 'advance')
+          .map((l) => deserializeMinor(l.amount_minor)),
+      );
+      const loanEmiMinor = sumMinor(
+        empLedger
+          .filter((l) => l.entry_kind === 'deduction_loan_emi')
+          .map((l) => deserializeMinor(l.amount_minor)),
+      );
+      return {
+        employeeCode: s.employee.employee_code,
+        employeeName: s.employee.full_name,
+        department: roleMap.get(s.employee.role_id) ?? 'Staff',
+        workMode: s.employee.work_mode,
+        grossFormatted: fmt(s.result.grossEarningsMinor),
+        otFormatted: fmt(s.result.overtimeEarningsMinor),
+        bonusFormatted: fmt(s.result.bonusesAndAllowancesMinor),
+        advancesFormatted: fmt(advancesMinor),
+        loanEmiFormatted: fmt(loanEmiMinor),
+        netPayableFormatted: fmt(s.result.netPayableMinor),
+        paidFormatted: fmt(s.settledTotalMinor),
+        closingBalanceFormatted: fmt(s.netRemainingDueMinor),
+      };
+    });
     downloadTextFile(
       `saltrack-wage-register-${activeFy.label.replace(/\s+/g, '-')}.csv`,
-      toCsv(headers, rows),
+      `\uFEFF${buildWageRegisterCsv({ rows, includeDisclaimer: true })}`,
+      'text/csv;charset=utf-8',
+    );
+  };
+
+  const handleExportMusterRollCsv = () => {
+    const dates: string[] = [];
+    const startMs = Date.parse(`${cycleStart}T00:00:00Z`);
+    const endMs = Date.parse(`${cycleEnd}T00:00:00Z`);
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && startMs <= endMs) {
+      const maxDays = 62;
+      for (let d = startMs, i = 0; d <= endMs && i < maxDays; d += 86_400_000, i += 1) {
+        dates.push(new Date(d).toISOString().slice(0, 10));
+      }
+    }
+    const employees = filteredReportSummaries.map((s) => {
+      const days: Record<string, MusterStatus> = {};
+      for (const wl of workspace.workLogs) {
+        if (wl.employee_id !== s.employee.id) continue;
+        if (wl.work_date < cycleStart || wl.work_date > cycleEnd) continue;
+        if (wl.entry_type === 'overtime') days[wl.work_date] = 'OT';
+        else if (!days[wl.work_date]) days[wl.work_date] = 'P';
+      }
+      return {
+        employeeCode: s.employee.employee_code,
+        employeeName: s.employee.full_name,
+        department: roleMap.get(s.employee.role_id) ?? 'Staff',
+        days,
+      };
+    });
+    downloadTextFile(
+      `saltrack-muster-roll-${cycleStart}-to-${cycleEnd}.csv`,
+      `\uFEFF${buildMusterRollCsv({ dates, employees, includeDisclaimer: true })}`,
+      'text/csv;charset=utf-8',
+    );
+  };
+
+  const handleExportAdvanceReportCsv = () => {
+    const rows = filteredReportSummaries.map((s) => {
+      const empLedger = workspace.ledgerEntries.filter(
+        (l) =>
+          l.financial_year_id === activeFy.id &&
+          l.employee_id === s.employee.id &&
+          l.effective_date >= cycleStart &&
+          l.effective_date <= cycleEnd,
+      );
+      const advancesMinor = sumMinor(
+        empLedger
+          .filter((l) => l.entry_kind === 'advance')
+          .map((l) => deserializeMinor(l.amount_minor)),
+      );
+      const loanEmisMinor = sumMinor(
+        empLedger
+          .filter((l) => l.entry_kind === 'deduction_loan_emi')
+          .map((l) => deserializeMinor(l.amount_minor)),
+      );
+      const totalIssued = advancesMinor + loanEmisMinor;
+      const recovered = s.result.totalRecoveredDeductionsMinor;
+      const outstanding = totalIssued > recovered ? totalIssued - recovered : 0n;
+      return {
+        employeeCode: s.employee.employee_code,
+        employeeName: s.employee.full_name,
+        department: roleMap.get(s.employee.role_id) ?? 'Staff',
+        advancesFormatted: fmt(advancesMinor),
+        loanEmisFormatted: fmt(loanEmisMinor),
+        recoveredFormatted: fmt(recovered),
+        outstandingFormatted: fmt(outstanding),
+      };
+    });
+    downloadTextFile(
+      `saltrack-advance-report-${activeFy.label.replace(/\s+/g, '-')}.csv`,
+      `\uFEFF${buildAdvanceOutstandingCsv({ rows, includeDisclaimer: true })}`,
       'text/csv;charset=utf-8',
     );
   };
@@ -637,6 +724,59 @@ export function LedgerPayrollView({
           {feedback}
         </div>
       )}
+
+      {/* Reports & Exports Card */}
+      <section
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+      >
+        <div>
+          <h2 className="text-xs font-bold uppercase tracking-wide">Reports &amp; Excel-Compatible Exports</h2>
+          <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            Date range: {cycleStart} → {cycleEnd} · Recordkeeping exports only (not certified tax/statutory filings).
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Export department filter"
+            value={reportDeptFilter}
+            onChange={(e) => setReportDeptFilter(e.target.value)}
+            className="rounded-md border px-2.5 py-1.5 text-xs"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          >
+            <option value="all">All Departments</option>
+            {workspace.rolesPermissions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleExportMusterRollCsv}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            <Download className="h-3.5 w-3.5" /> Muster Roll CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleExportWageRegisterCsv}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            <Download className="h-3.5 w-3.5" /> Wage Register CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleExportAdvanceReportCsv}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            <Download className="h-3.5 w-3.5" /> Advance / Loan CSV
+          </button>
+        </div>
+      </section>
 
       {/* Pay Cycle Summary Table */}
       <section
