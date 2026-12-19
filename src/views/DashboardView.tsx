@@ -5,14 +5,22 @@ import {
   BarChart3,
   ClipboardPlus,
   HandCoins,
+  Table2,
   TrendingUp,
   UserPlus,
   Users,
   Wallet,
 } from 'lucide-react';
+import { AttendanceMixDonut } from '../components/charts/AttendanceMixDonut';
+import { PayrollTrendChart, type PayrollTrendPoint } from '../components/charts/PayrollTrendChart';
+import {
+  UnitOutputBreakdownChart,
+  type UnitBreakdownBarItem,
+} from '../components/charts/UnitOutputBreakdownChart';
 import {
   consolidateLedgerEntries,
   consolidateWorkLogs,
+  convertToBaseMinor,
   type ConsolidationMode,
 } from '../core/fxReport';
 import {
@@ -34,6 +42,9 @@ import { useAppStore, type NavRoute } from '../store/useAppStore';
 
 const EmployeeProfileDrawer = lazy(() =>
   import('../components/EmployeeProfileDrawer').then((m) => ({ default: m.EmployeeProfileDrawer })),
+);
+const ReportBuilderModal = lazy(() =>
+  import('../components/ReportBuilderModal').then((m) => ({ default: m.ReportBuilderModal })),
 );
 
 interface DashboardViewProps {
@@ -87,6 +98,7 @@ export function DashboardView({
   const [dateTo, setDateTo] = useState<string>(activeFy.end_date);
   const [fxMode, setFxMode] = useState<ConsolidationMode>('consolidated');
   const [profileEmployee, setProfileEmployee] = useState<Employee | null>(null);
+  const [reportBuilderOpen, setReportBuilderOpen] = useState(false);
 
   const fmt = (minor: bigint) =>
     formatCurrency(minor, company.base_currency_code, {
@@ -220,8 +232,107 @@ export function DashboardView({
         return avgB > avgA ? 1 : -1;
       })[0] ?? null;
 
-    return { mostProduced, highestEarning, fastestUnit };
+    return { mostProduced, highestEarning, fastestUnit, allUnits: items };
   }, [filteredLogs, workspace.units]);
+
+  // Chart data: Payroll Trend (grouped by YYYY-MM month) strictly with bigint math
+  const trendPoints = useMemo<PayrollTrendPoint[]>(() => {
+    const bucket = new Map<string, { grossMinor: bigint; paidMinor: bigint; advancesMinor: bigint }>();
+    const ensure = (key: string) => {
+      let b = bucket.get(key);
+      if (!b) {
+        b = { grossMinor: 0n, paidMinor: 0n, advancesMinor: 0n };
+        bucket.set(key, b);
+      }
+      return b;
+    };
+
+    for (const log of filteredLogs) {
+      if ((log.approval_status ?? 'approved') === 'rejected') continue;
+      const month = log.work_date.slice(0, 7);
+      const raw = deserializeMinor(log.computed_amount_minor);
+      const amt =
+        fxMode === 'consolidated'
+          ? convertToBaseMinor({
+              amountMinor: raw,
+              currencyCode: log.currency_code,
+              baseCurrencyCode: company.base_currency_code,
+              lockedExchangeRateE6: log.exchange_rate_e6,
+            })
+          : raw;
+      ensure(month).grossMinor += amt;
+    }
+
+    for (const entry of filteredLedger) {
+      const month = entry.effective_date.slice(0, 7);
+      const raw = deserializeMinor(entry.amount_minor);
+      const amt =
+        fxMode === 'consolidated'
+          ? convertToBaseMinor({
+              amountMinor: raw,
+              currencyCode: entry.currency_code,
+              baseCurrencyCode: company.base_currency_code,
+              lockedExchangeRateE6: entry.exchange_rate_e6,
+            })
+          : raw;
+      if (entry.entry_kind === 'settlement') {
+        ensure(month).paidMinor += amt;
+      } else if (entry.entry_kind === 'advance' || entry.entry_kind === 'deduction_loan_emi') {
+        ensure(month).advancesMinor += amt;
+      }
+    }
+
+    return Array.from(bucket.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, v]) => ({
+        label: month,
+        grossMinor: v.grossMinor,
+        paidMinor: v.paidMinor,
+        advancesMinor: v.advancesMinor,
+        grossFormatted: formatCurrency(v.grossMinor, company.base_currency_code, {
+          scale: company.currency_minor_scale,
+          locale: company.number_locale,
+        }),
+        paidFormatted: formatCurrency(v.paidMinor, company.base_currency_code, {
+          scale: company.currency_minor_scale,
+          locale: company.number_locale,
+        }),
+        advancesFormatted: formatCurrency(v.advancesMinor, company.base_currency_code, {
+          scale: company.currency_minor_scale,
+          locale: company.number_locale,
+        }),
+      }));
+  }, [filteredLogs, filteredLedger, fxMode, company.base_currency_code, company.currency_minor_scale, company.number_locale]);
+
+  const unitBarItems = useMemo<UnitBreakdownBarItem[]>(() => {
+    return unitAnalytics.allUnits.map((u) => ({
+      unitId: u.unitId,
+      label: u.name,
+      code: u.code,
+      qtyScaled: u.qtyScaled,
+      qtyFormatted: minorToDecimalString(u.qtyScaled, u.decimals),
+      earnedMinor: u.earnedMinor,
+      earnedFormatted: formatCurrency(u.earnedMinor, company.base_currency_code, {
+        scale: company.currency_minor_scale,
+        locale: company.number_locale,
+      }),
+    }));
+  }, [unitAnalytics.allUnits, company.base_currency_code, company.currency_minor_scale, company.number_locale]);
+
+  const staffMixSlices = useMemo(() => {
+    const activeCount = workspace.employees.filter((e) => e.is_deleted === 0 && e.status === 'active').length;
+    const inactiveCount = workspace.employees.filter((e) => e.is_deleted === 0 && e.status === 'inactive').length;
+    const approvedLogs = filteredLogs.filter((l) => (l.approval_status ?? 'approved') === 'approved').length;
+    const pendingLogs = filteredLogs.filter((l) => l.approval_status === 'pending').length;
+    const rejectedLogs = filteredLogs.filter((l) => l.approval_status === 'rejected').length;
+    return [
+      { id: 'active', label: 'Active Staff', count: activeCount, color: '#0f766e' },
+      { id: 'inactive', label: 'Inactive', count: inactiveCount, color: '#64748b' },
+      { id: 'approved', label: 'Approved Logs', count: approvedLogs, color: '#16a34a' },
+      { id: 'pending', label: 'Pending Logs', count: pendingLogs, color: '#d97706' },
+      { id: 'rejected', label: 'Rejected Logs', count: rejectedLogs, color: '#dc2626' },
+    ];
+  }, [workspace.employees, filteredLogs]);
 
   // Performance Points Rankings (configurable weights; pure integer score out of 100)
   const rankings = useMemo(() => {
@@ -361,6 +472,18 @@ export function DashboardView({
           >
             <HandCoins className="h-3.5 w-3.5" /> Advance / Settle
           </button>
+          <button
+            type="button"
+            onClick={() => setReportBuilderOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'var(--accent)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Table2 className="h-3.5 w-3.5" /> Report Builder
+          </button>
         </div>
       </div>
 
@@ -388,6 +511,17 @@ export function DashboardView({
             </div>
           );
         })}
+      </div>
+
+      {/* Interactive Zero-Dependency SVG Analytics Charts */}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <PayrollTrendChart points={trendPoints} granularityLabel={activeFy.label} />
+        <UnitOutputBreakdownChart items={unitBarItems} />
+        <AttendanceMixDonut
+          title="Workforce & Approval Mix"
+          subtitle="Staff status & work log review distribution"
+          slices={staffMixSlices}
+        />
       </div>
 
       {/* Unit Analytics */}
@@ -527,6 +661,18 @@ export function DashboardView({
               setProfileEmployee(null);
               useAppStore.getState().setEssPreviewEmployeeId(emp.id);
             }}
+          />
+        </Suspense>
+      )}
+
+      {reportBuilderOpen && (
+        <Suspense fallback={null}>
+          <ReportBuilderModal
+            open={reportBuilderOpen}
+            onClose={() => setReportBuilderOpen(false)}
+            workspace={workspace}
+            company={company}
+            activeFy={activeFy}
           />
         </Suspense>
       )}
