@@ -11,6 +11,11 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
+  consolidateLedgerEntries,
+  consolidateWorkLogs,
+  type ConsolidationMode,
+} from '../core/fxReport';
+import {
   deserializeMinor,
   formatCurrency,
   minorToDecimalString,
@@ -75,6 +80,7 @@ export function DashboardView({
   const [modeFilter, setModeFilter] = useState<WorkMode | 'all'>('all');
   const [dateFrom, setDateFrom] = useState<string>(activeFy.start_date);
   const [dateTo, setDateTo] = useState<string>(activeFy.end_date);
+  const [fxMode, setFxMode] = useState<ConsolidationMode>('consolidated');
 
   const fmt = (minor: bigint) =>
     formatCurrency(minor, company.base_currency_code, {
@@ -115,10 +121,20 @@ export function DashboardView({
     });
   }, [workspace.ledgerEntries, activeFy.id, employeeIdSet, dateFrom, dateTo]);
 
+  const consolidatedLogsReport = useMemo(
+    () => consolidateWorkLogs(filteredLogs, company.base_currency_code),
+    [filteredLogs, company.base_currency_code],
+  );
+  const consolidatedLedgerReport = useMemo(
+    () => consolidateLedgerEntries(filteredLedger, company.base_currency_code),
+    [filteredLedger, company.base_currency_code],
+  );
+
   const kpis = useMemo(() => {
-    const outputValueMinor = sumMinor(
-      filteredLogs.map((l) => deserializeMinor(l.computed_amount_minor)),
-    );
+    const outputValueMinor =
+      fxMode === 'consolidated'
+        ? consolidatedLogsReport.totalBaseMinor
+        : sumMinor(filteredLogs.map((l) => deserializeMinor(l.computed_amount_minor)));
     const totalPaidMinor = sumMinor(
       filteredLedger
         .filter((l) => l.entry_kind === 'settlement')
@@ -129,6 +145,7 @@ export function DashboardView({
         .filter((l) => l.entry_kind === 'advance' || l.entry_kind === 'deduction_loan_emi')
         .map((l) => deserializeMinor(l.amount_minor)),
     );
+    const netLedgerMinor = consolidatedLedgerReport.totalBaseMinor;
     const creditsMinor = sumMinor(
       filteredLedger
         .filter((l) => l.direction === 'credit')
@@ -139,7 +156,10 @@ export function DashboardView({
         .filter((l) => l.direction === 'debit')
         .map((l) => deserializeMinor(l.amount_minor)),
     );
-    const pendingNetDuesMinor = outputValueMinor + creditsMinor - debitsMinor;
+    const pendingNetDuesMinor =
+      fxMode === 'consolidated'
+        ? outputValueMinor + netLedgerMinor
+        : outputValueMinor + creditsMinor - debitsMinor;
 
     return {
       activeStaff: filteredEmployees.length,
@@ -148,7 +168,14 @@ export function DashboardView({
       pendingNetDuesMinor: pendingNetDuesMinor > 0n ? pendingNetDuesMinor : 0n,
       advancesMinor,
     };
-  }, [filteredEmployees.length, filteredLogs, filteredLedger]);
+  }, [
+    fxMode,
+    consolidatedLogsReport.totalBaseMinor,
+    consolidatedLedgerReport.totalBaseMinor,
+    filteredEmployees.length,
+    filteredLogs,
+    filteredLedger,
+  ]);
 
   // Unit analytics: most produced, highest-earning, fastest/easiest (volume per log)
   const unitAnalytics = useMemo(() => {
@@ -291,6 +318,16 @@ export function DashboardView({
             className="rounded-lg border px-2.5 py-1.5 text-xs"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
           />
+          <select
+            aria-label="Currency reporting mode"
+            value={fxMode}
+            onChange={(e) => setFxMode(e.target.value as ConsolidationMode)}
+            className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+          >
+            <option value="consolidated">Consolidated ({company.base_currency_code})</option>
+            <option value="native">Native Amounts</option>
+          </select>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

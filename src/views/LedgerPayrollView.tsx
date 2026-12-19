@@ -19,6 +19,10 @@ import {
   type FyRolloverPreviewDiff,
 } from '../core/fyRollover';
 import {
+  convertToBaseMinor,
+  type ConsolidationMode,
+} from '../core/fxReport';
+import {
   deserializeMinor,
   formatCurrency,
   formatDate,
@@ -79,6 +83,7 @@ export function LedgerPayrollView({
   const [cycleStart, setCycleStart] = useState<string>(activeFy.start_date);
   const [cycleEnd, setCycleEnd] = useState<string>(activeFy.end_date);
   const [printLayout, setPrintLayout] = useState<PayslipLayout>('a4');
+  const [fxMode, setFxMode] = useState<ConsolidationMode>('consolidated');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [ledgerPage, setLedgerPage] = useState(1);
   const LEDGER_PAGE_SIZE = 100;
@@ -592,6 +597,16 @@ export function LedgerPayrollView({
             <option value="a5">Print: A5</option>
             <option value="thermal-80mm">Print: 80mm Thermal</option>
           </select>
+          <select
+            aria-label="Ledger currency display mode"
+            value={fxMode}
+            onChange={(e) => setFxMode(e.target.value as ConsolidationMode)}
+            className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+          >
+            <option value="consolidated">Consolidated ({company.base_currency_code})</option>
+            <option value="native">Native Currency</option>
+          </select>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -796,7 +811,17 @@ export function LedgerPayrollView({
                   <td className="px-4 py-2">{entry.entry_kind}</td>
                   <td className="px-4 py-2 uppercase">{entry.direction}</td>
                   <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums">
-                    {fmt(deserializeMinor(entry.amount_minor), entry.currency_code)}
+                    {fxMode === 'consolidated'
+                      ? fmt(
+                          convertToBaseMinor({
+                            amountMinor: deserializeMinor(entry.amount_minor),
+                            currencyCode: entry.currency_code,
+                            baseCurrencyCode: company.base_currency_code,
+                            lockedExchangeRateE6: entry.exchange_rate_e6,
+                          }),
+                          company.base_currency_code,
+                        )
+                      : fmt(deserializeMinor(entry.amount_minor), entry.currency_code)}
                   </td>
                   <td className="px-4 py-2" style={{ color: 'var(--text-secondary)' }}>
                     {entry.reason ?? '—'}

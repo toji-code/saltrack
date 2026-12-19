@@ -12,7 +12,19 @@ import {
   GOOGLE_OAUTH_TESTING_NOTICE,
   getOAuthAdapter,
 } from '../auth/oauthAdapter';
-import type { DateFormat, NumberLocale, RoundingRule } from '../core/money';
+import {
+  DEFAULT_FORWARD_FX_RATES_E6,
+  FORWARD_FX_SETTINGS_KEY,
+  type ForwardFxRateMap,
+} from '../core/fxReport';
+import {
+  deserializeMinor,
+  minorToDecimalString,
+  parseExchangeRateE6,
+  type DateFormat,
+  type NumberLocale,
+  type RoundingRule,
+} from '../core/money';
 import {
   DEFAULT_PERFORMANCE_POINTS_WEIGHTS,
   type Company,
@@ -112,6 +124,23 @@ export function SettingsView({
     ? (JSON.parse(existingWeightsSetting.value_json) as PerformancePointsWeights)
     : DEFAULT_PERFORMANCE_POINTS_WEIGHTS;
   const [weights, setWeights] = useState<PerformancePointsWeights>(initialWeights);
+
+  // Forward-Only Exchange Rates Table (locked historical rates never shift)
+  const existingFxSetting = workspace.settings.find(
+    (s) => s.company_id === company.id && s.key === FORWARD_FX_SETTINGS_KEY,
+  );
+  const initialFxRates: ForwardFxRateMap = existingFxSetting
+    ? (JSON.parse(existingFxSetting.value_json) as ForwardFxRateMap)
+    : DEFAULT_FORWARD_FX_RATES_E6;
+  const [fxDraftMap, setFxDraftMap] = useState<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    for (const [code, rateE6] of Object.entries(initialFxRates)) {
+      out[code] = minorToDecimalString(deserializeMinor(rateE6), 6);
+    }
+    return out;
+  });
+  const [newFxCode, setNewFxCode] = useState('');
+  const [newFxRate, setNewFxRate] = useState('1.000000');
 
   // Optional App Lock (disabled by default; enforced 2-of-3 recovery)
   const [lockPin, setLockPin] = useState('');
@@ -369,6 +398,44 @@ export function SettingsView({
     });
     setFeedback('Performance points weights saved.');
     await onRefresh();
+  };
+
+  const handleSaveForwardFx = async () => {
+    setError(null);
+    const serialized: ForwardFxRateMap = {};
+    for (const [code, raw] of Object.entries(fxDraftMap)) {
+      try {
+        const parsed = parseExchangeRateE6(raw);
+        if (parsed <= 0n) throw new Error('must be > 0');
+        serialized[code.toUpperCase()] = parsed.toString(10);
+      } catch {
+        setError(`Invalid exchange rate for ${code}: "${raw}".`);
+        return;
+      }
+    }
+    const now = new Date().toISOString();
+    await getStorageAdapter().settings.upsert({
+      id: existingFxSetting?.id ?? makeEntityId('set'),
+      company_id: company.id,
+      key: FORWARD_FX_SETTINGS_KEY,
+      value_json: JSON.stringify(serialized),
+      is_deleted: 0,
+      created_at: existingFxSetting?.created_at ?? now,
+      updated_at: now,
+    });
+    setFeedback('Forward-only exchange rates saved. Locked historical transaction rates are unchanged.');
+    await onRefresh();
+  };
+
+  const handleAddFxCurrency = () => {
+    const code = newFxCode.trim().toUpperCase();
+    if (code.length !== 3) {
+      setError('Enter a 3-letter ISO currency code (e.g., JPY).');
+      return;
+    }
+    setFxDraftMap((prev) => ({ ...prev, [code]: newFxRate || '1.000000' }));
+    setNewFxCode('');
+    setNewFxRate('1.000000');
   };
 
   const handleAddSecurityQuestion = async () => {
@@ -681,6 +748,93 @@ export function SettingsView({
         >
           Save Weights
         </button>
+      </section>
+
+      {/* Forward-Only Exchange Rates Table */}
+      <section
+        className="rounded-xl border p-5"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold">
+            Exchange Rates Table (Base: {company.base_currency_code})
+          </h2>
+          <span
+            className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+            style={{ backgroundColor: 'var(--accent-soft)' }}
+          >
+            Forward-Only · Historical Locked Rates Never Shift
+          </span>
+        </div>
+        <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+          1 unit of foreign currency expressed in <strong>{company.base_currency_code}</strong> (6-decimal fixed-point, zero floats). Applies strictly to future entries.
+        </p>
+
+        <div className="mt-3 overflow-x-auto rounded-lg border" style={{ borderColor: 'var(--border-color)' }}>
+          <table className="w-full text-left text-xs">
+            <thead style={{ backgroundColor: 'var(--bg-subtle)' }}>
+              <tr>
+                <th className="px-3 py-2 font-semibold">Currency</th>
+                <th className="px-3 py-2 font-semibold">Rate to {company.base_currency_code}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(fxDraftMap).map(([code, rateStr]) => (
+                <tr key={code} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <td className="px-3 py-2 font-mono font-bold">{code}</td>
+                  <td className="px-3 py-2">
+                    <input
+                      type="text"
+                      aria-label={`Forward exchange rate for ${code}`}
+                      value={rateStr}
+                      onChange={(e) =>
+                        setFxDraftMap((prev) => ({ ...prev, [code]: e.target.value }))
+                      }
+                      className="w-40 rounded border px-2 py-1 font-mono text-xs tabular-nums"
+                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            maxLength={3}
+            value={newFxCode}
+            onChange={(e) => setNewFxCode(e.target.value.toUpperCase())}
+            placeholder="ISO (e.g. JPY)"
+            className="w-28 rounded border px-2.5 py-1.5 font-mono text-xs"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          />
+          <input
+            type="text"
+            value={newFxRate}
+            onChange={(e) => setNewFxRate(e.target.value)}
+            placeholder="Rate"
+            className="w-32 rounded border px-2.5 py-1.5 font-mono text-xs tabular-nums"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          />
+          <button
+            type="button"
+            onClick={handleAddFxCurrency}
+            className="rounded border px-3 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            + Add Currency
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveForwardFx}
+            className="ml-auto rounded-lg px-4 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            Save Forward Rates
+          </button>
+        </div>
       </section>
 
       {/* Optional App Lock & 2-of-3 Recovery */}
