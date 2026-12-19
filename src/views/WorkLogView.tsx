@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardPlus, Layers, Trash2, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, ClipboardPlus, Layers, Trash2, X, XCircle } from 'lucide-react';
+import {
+  compressImageToWebP,
+  formatBytes,
+  type CompressedPhotoResult,
+} from '../utils/imageCompressor';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
 import { TablePagination } from '../components/TablePagination';
 import {
@@ -79,6 +84,8 @@ export function WorkLogView({
   const [qtyInput, setQtyInput] = useState<string>('10');
   const [notes, setNotes] = useState<string>('');
   const [bulkQtyMap, setBulkQtyMap] = useState<Record<string, string>>({});
+  const [attachedPhoto, setAttachedPhoto] = useState<CompressedPhotoResult | null>(null);
+  const [lightboxLog, setLightboxLog] = useState<WorkLog | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // History filters & pagination (keeps 10,000+ rows snappy)
@@ -221,6 +228,9 @@ export function WorkLogView({
         currency_code: livePreview.rateCard!.currency_code,
         exchange_rate_e6: cycle.exchange_rate_e6,
         computed_amount_minor: livePreview.grossMinor.toString(10),
+        photo_proof_id: attachedPhoto?.id,
+        photo_proof_hash: attachedPhoto?.sha256,
+        photo_proof_thumb_data_url: attachedPhoto?.dataUrl,
         is_deleted: 0,
         notes: notes.trim() || null,
         created_by: workspace.users[0]?.id ?? 'usr-owner',
@@ -246,6 +256,7 @@ export function WorkLogView({
         updated_at: now,
       });
       setNotes('');
+      setAttachedPhoto(null);
       setFeedback(`Logged ${fmt(livePreview.grossMinor, livePreview.rateCard!.currency_code)} for ${selectedEmp.full_name}.`);
       await onRefresh();
     };
@@ -590,14 +601,61 @@ export function WorkLogView({
                 </span>
               )}
             </div>
-            <button
-              type="submit"
-              disabled={!livePreview?.rateCard}
-              className="rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-            >
-              Save Work Log
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold"
+                style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-surface)' }}
+              >
+                <Camera className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                <span>Attach Photo Proof</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setFeedback(null);
+                    try {
+                      const compressed = await compressImageToWebP(file);
+                      setAttachedPhoto(compressed);
+                      setFeedback(
+                        `Photo compressed: ${formatBytes(compressed.originalBytes)} → ${formatBytes(compressed.compressedBytes)} ${compressed.mimeType === 'image/webp' ? 'WebP' : 'JPEG'}`,
+                      );
+                    } catch (err) {
+                      setFeedback(err instanceof Error ? err.message : 'Image compression failed.');
+                    } finally {
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </label>
+              {attachedPhoto && (
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold"
+                  style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
+                >
+                  {formatBytes(attachedPhoto.originalBytes)} → {formatBytes(attachedPhoto.compressedBytes)}{' '}
+                  {attachedPhoto.mimeType === 'image/webp' ? 'WebP' : 'JPEG'}
+                  <button
+                    type="button"
+                    aria-label="Remove attached photo"
+                    onClick={() => setAttachedPhoto(null)}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={!livePreview?.rateCard}
+                className="rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+              >
+                Save Work Log
+              </button>
+            </div>
           </div>
         </form>
       ) : (
@@ -784,21 +842,38 @@ export function WorkLogView({
                       {fmt(deserializeMinor(log.computed_amount_minor), log.currency_code)}
                     </td>
                     <td className="px-4 py-2">
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
-                        style={{
-                          backgroundColor:
-                            status === 'approved'
-                              ? 'var(--accent-soft)'
-                              : 'var(--warning-bg)',
-                          color:
-                            status === 'approved'
-                              ? 'var(--text-primary)'
-                              : 'var(--warning-text)',
-                        }}
-                      >
-                        {status}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
+                          style={{
+                            backgroundColor:
+                              status === 'approved'
+                                ? 'var(--accent-soft)'
+                                : 'var(--warning-bg)',
+                            color:
+                              status === 'approved'
+                                ? 'var(--text-primary)'
+                                : 'var(--warning-text)',
+                          }}
+                        >
+                          {status}
+                        </span>
+                        {log.photo_proof_thumb_data_url && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxLog(log)}
+                            title="Inspect photo proof"
+                            className="inline-flex h-6 w-6 overflow-hidden rounded border"
+                            style={{ borderColor: 'var(--accent)' }}
+                          >
+                            <img
+                              src={log.photo_proof_thumb_data_url}
+                              alt="Work log proof"
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-2 text-right">
                       <div className="inline-flex items-center gap-1">
@@ -878,6 +953,69 @@ export function WorkLogView({
           }
         }}
       />
+
+      {/* Photo Proof Lightbox Modal */}
+      {lightboxLog && lightboxLog.photo_proof_thumb_data_url && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo proof lightbox"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setLightboxLog(null)}
+        >
+          <div
+            className="w-full max-w-xl rounded-xl border p-4 shadow-2xl"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3">
+              <div>
+                <h3 className="text-sm font-bold">
+                  Photo Proof — {empMap.get(lightboxLog.employee_id)?.full_name ?? lightboxLog.employee_id}
+                </h3>
+                <p className="font-mono text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                  {lightboxLog.work_date} · SHA-256: {lightboxLog.photo_proof_hash?.slice(0, 16) ?? '—'}…
+                </p>
+              </div>
+              <button type="button" onClick={() => setLightboxLog(null)} aria-label="Close lightbox">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <img
+              src={lightboxLog.photo_proof_thumb_data_url}
+              alt="Full work log proof"
+              className="max-h-[60vh] w-full rounded-lg border object-contain bg-black/5"
+              style={{ borderColor: 'var(--border-color)' }}
+            />
+            {canApprove && (
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleSetApprovalStatus(lightboxLog, 'rejected');
+                    setLightboxLog(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+                  style={{ borderColor: 'var(--warning-border)', color: 'var(--warning-text)', backgroundColor: 'var(--warning-bg)' }}
+                >
+                  <XCircle className="h-3.5 w-3.5" /> Reject Log
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleSetApprovalStatus(lightboxLog, 'approved');
+                    setLightboxLog(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve Log
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

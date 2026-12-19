@@ -254,6 +254,10 @@ export interface WorkLog {
   approval_status?: WorkLogApprovalStatus;
   /** Optional rejected/rework quantity deducted before pay (scaled by unit decimal_places). */
   rejected_qty_scaled?: MinorUnitString;
+  /** Optional compressed WebP/JPEG proof attachment metadata (Phase 4.2 V2). */
+  photo_proof_id?: string;
+  photo_proof_hash?: string;
+  photo_proof_thumb_data_url?: string;
   is_deleted: BoolFlag;
   notes: string | null;
   created_by: UUID;

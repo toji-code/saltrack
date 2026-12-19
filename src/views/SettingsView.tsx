@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CalendarPlus,
   Cloud,
@@ -78,6 +78,11 @@ import {
 } from '../sync/supabaseClient';
 import { LocalStorageOutboxStore, pushPendingChanges } from '../sync/syncEngine';
 import { downloadTextFile } from '../utils/export';
+import {
+  estimateTotalPhotoBytes,
+  formatBytes,
+  shouldDefaultIncludePhotos,
+} from '../utils/imageCompressor';
 
 interface SettingsViewProps {
   workspace: WorkspaceSnapshot;
@@ -173,6 +178,26 @@ export function SettingsView({
   const [backupPassword, setBackupPassword] = useState('');
   const [stagedRestore, setStagedRestore] = useState<StagedRestoreComparison | null>(null);
   const [busyRestore, setBusyRestore] = useState(false);
+
+  // Photo Proof backup toggle & storage quota estimate
+  const totalPhotoBytes = estimateTotalPhotoBytes(workspace.workLogs);
+  const [includePhotosInBackup, setIncludePhotosInBackup] = useState<boolean>(() =>
+    shouldDefaultIncludePhotos(totalPhotoBytes),
+  );
+  const [quotaInfo, setQuotaInfo] = useState<{ usage: number; quota: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+      navigator.storage
+        .estimate()
+        .then((est) => {
+          setQuotaInfo({ usage: est.usage ?? 0, quota: est.quota ?? 0 });
+        })
+        .catch(() => {
+          setQuotaInfo(null);
+        });
+    }
+  }, [workspace.workLogs.length]);
 
   // Google Drive Sync state
   const [driveSpace, setDriveSpace] = useState<DriveBackupSpace>('appDataFolder');
@@ -506,7 +531,9 @@ export function SettingsView({
       const encoded = new TextEncoder().encode(backupPassword.trim());
       const hashBuf = await globalThis.crypto.subtle.digest('SHA-256', encoded);
       const keyBytes = new Uint8Array(hashBuf);
-      const payload = await exportEncryptedBackup(getStorageAdapter(), keyBytes);
+      const payload = await exportEncryptedBackup(getStorageAdapter(), keyBytes, {
+        includePhotos: includePhotosInBackup,
+      });
       const filename = `saltrack-${new Date().toISOString().slice(0, 10)}.saltrack`;
       downloadTextFile(filename, payload, 'application/json');
       setFeedback(`Downloaded encrypted backup ${filename}.`);
@@ -1014,6 +1041,27 @@ export function SettingsView({
             <Upload className="h-3.5 w-3.5" /> Stage Restore File
             <input type="file" accept=".saltrack,.json" onChange={handleStageRestoreFile} className="hidden" />
           </label>
+        </div>
+
+        {/* Include Photo Proofs Toggle & Storage Quota Monitor */}
+        <div
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+          style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+        >
+          <label className="inline-flex items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              checked={includePhotosInBackup}
+              onChange={(e) => setIncludePhotosInBackup(e.target.checked)}
+            />
+            <span>Include Photo Proofs in `.saltrack` Backup</span>
+          </label>
+          <span className="font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            Photos: {formatBytes(totalPhotoBytes)}
+            {quotaInfo && quotaInfo.quota > 0
+              ? ` · Browser Storage: ${formatBytes(quotaInfo.usage)} / ${formatBytes(quotaInfo.quota)}`
+              : ' · Storage quota estimate unavailable'}
+          </span>
         </div>
 
         {/* Google Drive Encrypted Backup Controls */}

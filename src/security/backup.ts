@@ -203,11 +203,23 @@ function findLatestTimestamp(tables: BackupSnapshotTables): string | null {
 export async function exportEncryptedBackup(
   adapter: StorageAdapter,
   encryptionKey: CryptoKey | Uint8Array,
-  options?: { schemaVersion?: number; createdAt?: string },
+  options?: { schemaVersion?: number; createdAt?: string; includePhotos?: boolean },
 ): Promise<string> {
   const schemaVersion = options?.schemaVersion ?? CURRENT_SCHEMA_VERSION;
   const createdAt = options?.createdAt ?? new Date().toISOString();
-  const tables = await readAllTables(adapter);
+  const includePhotos = options?.includePhotos ?? true;
+  const rawTables = await readAllTables(adapter);
+  const tables: BackupSnapshotTables = includePhotos
+    ? rawTables
+    : {
+        ...rawTables,
+        work_logs: rawTables.work_logs.map((wl) => {
+          if (!wl.photo_proof_thumb_data_url) return wl;
+          const rest = { ...wl };
+          delete rest.photo_proof_thumb_data_url;
+          return rest;
+        }),
+      };
   const recordCounts = computeCounts(tables);
 
   const canonicalPayload = canonicalJsonStringify(tables);
