@@ -319,3 +319,227 @@ export function buildAdvanceOutstandingCsv(params: {
   }
   return csv;
 }
+
+// --- Offline Shareable Employee Self-Service (ESS) Statement (Zero Backend) ---
+
+export interface EmployeeStatementWorkLogRow {
+  date: string;
+  unitLabel: string;
+  qty: string;
+  rejectedQty: string;
+  status: 'approved' | 'pending' | 'rejected';
+  grossFormatted: string;
+}
+
+export interface EmployeeStatementLedgerRow {
+  date: string;
+  kind: string;
+  modeAndRef: string;
+  direction: 'credit' | 'debit';
+  amountFormatted: string;
+  runningBalanceFormatted: string;
+}
+
+export interface EmployeeStatementHtmlData {
+  companyName: string;
+  employeeCode: string;
+  employeeName: string;
+  roleName: string;
+  cycleLabel: string;
+  fiscalYearLabel: string;
+  generatedAt: string;
+  approvedGrossFormatted: string;
+  pendingCount: number;
+  advancesDeductionsFormatted: string;
+  openingBalanceFormatted: string;
+  netPayableFormatted: string;
+  workLogs: readonly EmployeeStatementWorkLogRow[];
+  ledgerEntries: readonly EmployeeStatementLedgerRow[];
+}
+
+/**
+ * Generates a single self-contained offline HTML statement for an employee.
+ * Zero external scripts, zero network requests, inline Light/Dark CSS, strictly escaped.
+ */
+export function buildEmployeeStatementHtml(data: EmployeeStatementHtmlData): string {
+  const statusClass = (status: EmployeeStatementWorkLogRow['status']) =>
+    status === 'approved' ? 'badge-approved' : status === 'rejected' ? 'badge-rejected' : 'badge-pending';
+
+  const workRows = data.workLogs.length
+    ? data.workLogs
+        .map(
+          (row) => `
+        <tr>
+          <td>${escapeHtml(row.date)}</td>
+          <td>${escapeHtml(row.unitLabel)}</td>
+          <td class="num">${escapeHtml(row.qty)}</td>
+          <td class="num">${escapeHtml(row.rejectedQty)}</td>
+          <td><span class="badge ${statusClass(row.status)}">${escapeHtml(row.status.toUpperCase())}</span></td>
+          <td class="num">${escapeHtml(row.grossFormatted)}</td>
+        </tr>`,
+        )
+        .join('')
+    : `<tr><td colspan="6" class="empty">No work logs in this period.</td></tr>`;
+
+  const ledgerRows = data.ledgerEntries.length
+    ? data.ledgerEntries
+        .map(
+          (row) => `
+        <tr>
+          <td>${escapeHtml(row.date)}</td>
+          <td>${escapeHtml(row.kind)}</td>
+          <td>${escapeHtml(row.modeAndRef)}</td>
+          <td class="num">${row.direction === 'debit' ? '-' : '+'}${escapeHtml(row.amountFormatted)}</td>
+          <td class="num">${escapeHtml(row.runningBalanceFormatted)}</td>
+        </tr>`,
+        )
+        .join('')
+    : `<tr><td colspan="5" class="empty">No ledger or advance transactions recorded.</td></tr>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Statement - ${escapeHtml(data.employeeName)} (${escapeHtml(data.employeeCode)})</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --ok-bg: #dcfce7;
+      --ok-fg: #166534;
+      --warn-bg: #fef3c7;
+      --warn-fg: #92400e;
+      --bad-bg: #fee2e2;
+      --bad-fg: #991b1b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #2dd4bf;
+        --accent-soft: #134e4a;
+        --ok-bg: #14532d;
+        --ok-fg: #bbf7d0;
+        --warn-bg: #78350f;
+        --warn-fg: #fde68a;
+        --bad-bg: #7f1d1d;
+        --bad-fg: #fecaca;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; line-height: 1.45; }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; border-bottom: 2px solid var(--accent); padding-bottom: 12px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    h2 { margin: 0 0 10px; font-size: 1rem; }
+    .sub { font-size: 0.85rem; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .kpi { border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--bg); }
+    .kpi-accent { border-color: var(--accent); background: var(--accent-soft); }
+    .kpi-label { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 480px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+    .badge-approved { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge-pending { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge-rejected { background: var(--bad-bg); color: var(--bad-fg); }
+    .empty { text-align: center; color: var(--muted); padding: 18px 8px; }
+    .footer { text-align: center; font-size: 0.75rem; color: var(--muted); margin-top: 16px; }
+    @media print { body { background: #fff; color: #000; padding: 0; } .card { border-color: #cbd5e1; break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="header">
+        <div>
+          <h1>${escapeHtml(data.companyName)}</h1>
+          <div class="sub">Employee Self-Service Statement · ${escapeHtml(data.fiscalYearLabel)} · ${escapeHtml(data.cycleLabel)}</div>
+        </div>
+        <div class="sub" style="text-align:right">
+          <div><strong>${escapeHtml(data.employeeName)}</strong> (${escapeHtml(data.employeeCode)})</div>
+          <div>${escapeHtml(data.roleName)} · Generated ${escapeHtml(data.generatedAt)}</div>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="kpi">
+          <div class="kpi-label">Approved Gross</div>
+          <div class="kpi-val">${escapeHtml(data.approvedGrossFormatted)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Pending Approval</div>
+          <div class="kpi-val">${data.pendingCount}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Advances / Deductions</div>
+          <div class="kpi-val">${escapeHtml(data.advancesDeductionsFormatted)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Opening Balance</div>
+          <div class="kpi-val">${escapeHtml(data.openingBalanceFormatted)}</div>
+        </div>
+        <div class="kpi kpi-accent">
+          <div class="kpi-label">Net Payable</div>
+          <div class="kpi-val">${escapeHtml(data.netPayableFormatted)}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>My Work Logs (${data.workLogs.length})</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Unit</th>
+              <th class="num">Qty</th>
+              <th class="num">Rework/Rej.</th>
+              <th>Status</th>
+              <th class="num">Gross</th>
+            </tr>
+          </thead>
+          <tbody>${workRows}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>My Ledger &amp; Advances (${data.ledgerEntries.length})</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Mode / Ref</th>
+              <th class="num">Amount</th>
+              <th class="num">Running</th>
+            </tr>
+          </thead>
+          <tbody>${ledgerRows}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer">
+      Offline read-only statement generated by SalTrack (by Saltrix) · Business recordkeeping tool, not certified statutory/tax filing software.
+    </div>
+  </div>
+</body>
+</html>`;
+}

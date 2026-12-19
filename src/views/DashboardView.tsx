@@ -30,7 +30,7 @@ import {
   type WorkMode,
 } from '../core/types';
 import type { WorkspaceSnapshot } from '../storage/queries';
-import type { NavRoute } from '../store/useAppStore';
+import { useAppStore, type NavRoute } from '../store/useAppStore';
 
 const EmployeeProfileDrawer = lazy(() =>
   import('../components/EmployeeProfileDrawer').then((m) => ({ default: m.EmployeeProfileDrawer })),
@@ -523,6 +523,10 @@ export function DashboardView({
             workspace={workspace}
             company={company}
             onClose={() => setProfileEmployee(null)}
+            onPreviewAsEmployee={(emp) => {
+              setProfileEmployee(null);
+              useAppStore.getState().setEssPreviewEmployeeId(emp.id);
+            }}
           />
         </Suspense>
       )}

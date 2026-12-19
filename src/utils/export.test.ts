@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WHATSAPP_TEMPLATE,
   buildAdvanceOutstandingCsv,
+  buildEmployeeStatementHtml,
   buildMusterRollCsv,
   buildPayslipPrintHtml,
   buildWageRegisterCsv,
@@ -110,5 +111,64 @@ describe('Export utilities (WhatsApp wa.me, Print HTML, CSV)', () => {
     });
     expect(advCsv).toContain('Advances Issued');
     expect(advCsv).toContain('"₹1,500.00"');
+  });
+
+  it('builds a self-contained offline HTML ESS statement with zero scripts, escaped HTML, and exact minor-unit totals', () => {
+    const html = buildEmployeeStatementHtml({
+      companyName: 'Saltrix <Plant>',
+      employeeCode: 'EMP-07',
+      employeeName: 'Rohan "R" <script>alert(1)</script>',
+      roleName: 'Operator',
+      cycleLabel: 'Apr 2026',
+      fiscalYearLabel: 'FY 2026-27',
+      generatedAt: '19/12/2026',
+      approvedGrossFormatted: '₹8,500.50',
+      pendingCount: 2,
+      advancesDeductionsFormatted: '₹1,250.00',
+      openingBalanceFormatted: '₹300.00',
+      netPayableFormatted: '₹7,550.50',
+      workLogs: [
+        {
+          date: '18/12/2026',
+          unitLabel: 'PCS',
+          qty: '100',
+          rejectedQty: '5',
+          status: 'approved',
+          grossFormatted: '₹4,750.00',
+        },
+        {
+          date: '19/12/2026',
+          unitLabel: 'PCS',
+          qty: '20',
+          rejectedQty: '0',
+          status: 'pending',
+          grossFormatted: '₹1,000.00',
+        },
+      ],
+      ledgerEntries: [
+        {
+          date: '15/12/2026',
+          kind: 'advance',
+          modeAndRef: 'UPI (TXN-99)',
+          direction: 'debit',
+          amountFormatted: '₹1,250.00',
+          runningBalanceFormatted: '₹7,550.50',
+        },
+      ],
+    });
+
+    // Zero external or inline scripts
+    expect(html.toLowerCase()).not.toContain('<script');
+    // Escaped dangerous strings
+    expect(html).toContain('Saltrix &lt;Plant&gt;');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    // Dark mode support
+    expect(html).toContain('prefers-color-scheme: dark');
+    // Exact minor-unit totals & statuses
+    expect(html).toContain('₹8,500.50');
+    expect(html).toContain('₹7,550.50');
+    expect(html).toContain('APPROVED');
+    expect(html).toContain('PENDING');
+    expect(html).toContain('UPI (TXN-99)');
   });
 });

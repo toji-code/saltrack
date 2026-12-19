@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Award,
   ClipboardList,
+  Eye,
   MessageCircle,
   Printer,
   Tag,
@@ -35,6 +36,7 @@ interface EmployeeProfileDrawerProps {
   workspace: WorkspaceSnapshot;
   company: Company;
   onClose: () => void;
+  onPreviewAsEmployee?: (employee: Employee) => void;
 }
 
 type DrawerTab = 'overview' | 'rates' | 'work' | 'ledger' | 'points';
@@ -44,6 +46,7 @@ export function EmployeeProfileDrawer({
   workspace,
   company,
   onClose,
+  onPreviewAsEmployee,
 }: EmployeeProfileDrawerProps) {
   const [activeTab, setActiveTab] = useState<DrawerTab>('overview');
 
@@ -466,6 +469,20 @@ export function EmployeeProfileDrawer({
             >
               <Printer className="h-3.5 w-3.5" /> 80mm Receipt
             </button>
+            {onPreviewAsEmployee && (
+              <button
+                type="button"
+                onClick={() => onPreviewAsEmployee(employee)}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'var(--accent)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Eye className="h-3.5 w-3.5" /> Preview as Employee (ESS)
+              </button>
+            )}
           </div>
           <a
             href={waUrl}

@@ -50,6 +50,9 @@ const AuditLogView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
 );
+const EmployeePortalView = lazy(() =>
+  import('./views/EmployeePortalView').then((m) => ({ default: m.EmployeePortalView })),
+);
 
 interface NavItem {
   id: NavRoute;
@@ -64,6 +67,7 @@ export function App() {
     language,
     activeFyId,
     activeUserId,
+    essPreviewEmployeeId,
     sidebarOpen,
     appLockEnabled,
     isLocked,
@@ -79,6 +83,7 @@ export function App() {
     setTheme,
     setActiveFyId,
     setActiveUserId,
+    setEssPreviewEmployeeId,
     setSidebarOpen,
     setIsLocked,
     resolveConflictItem,
@@ -164,6 +169,22 @@ export function App() {
     { id: 'dark', label: t('theme.dark'), icon: Moon },
     { id: 'high-contrast', label: t('theme.highContrast'), icon: Contrast },
   ];
+
+  // Isolated read-only Employee Self-Service (ESS) preview — hides admin chrome & company totals
+  if (essPreviewEmployeeId && workspace && company) {
+    return (
+      <Suspense fallback={<ViewLoadingSkeleton />}>
+        <EmployeePortalView
+          employeeId={essPreviewEmployeeId}
+          workspace={workspace}
+          company={company}
+          activeFyId={activeFy?.id ?? activeFyId}
+          isAdminPreview
+          onExitPreview={() => setEssPreviewEmployeeId(null)}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <div

@@ -26,6 +26,7 @@ interface AppState {
   language: LanguageCode;
   activeFyId: string;
   activeUserId: string | null;
+  essPreviewEmployeeId: string | null;
   numberLocale: NumberLocale;
   dateFormat: DateFormat;
   roundingRule: RoundingRule;
@@ -52,6 +53,7 @@ interface AppState {
   setLanguage: (language: LanguageCode) => void;
   setActiveFyId: (fyId: string) => void;
   setActiveUserId: (userId: string | null) => void;
+  setEssPreviewEmployeeId: (employeeId: string | null) => void;
   setNumberLocale: (locale: NumberLocale) => void;
   setDateFormat: (format: DateFormat) => void;
   setRoundingRule: (rule: RoundingRule) => void;
@@ -81,6 +83,7 @@ export const useAppStore = create<AppState>((set) => ({
   language: 'en',
   activeFyId: 'fy-2026-27',
   activeUserId: null,
+  essPreviewEmployeeId: null,
   numberLocale: 'indian',
   dateFormat: 'DD/MM/YYYY',
   roundingRule: '0.01',
@@ -108,6 +111,7 @@ export const useAppStore = create<AppState>((set) => ({
   },
   setActiveFyId: (activeFyId) => set({ activeFyId }),
   setActiveUserId: (activeUserId) => set({ activeUserId }),
+  setEssPreviewEmployeeId: (essPreviewEmployeeId) => set({ essPreviewEmployeeId }),
   setNumberLocale: (numberLocale) => set({ numberLocale }),
   setDateFormat: (dateFormat) => set({ dateFormat }),
   setRoundingRule: (roundingRule) => set({ roundingRule }),

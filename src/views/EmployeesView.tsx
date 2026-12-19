@@ -1,5 +1,6 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Archive, Plus, RefreshCw, Ruler, Search, Tag, Upload, Users, X } from 'lucide-react';
+import { useAppStore } from '../store/useAppStore';
 
 const CsvImportModal = lazy(() =>
   import('../components/CsvImportModal').then((m) => ({ default: m.CsvImportModal })),
@@ -983,6 +984,10 @@ export function EmployeesView({
             workspace={workspace}
             company={company}
             onClose={() => setProfileEmployee(null)}
+            onPreviewAsEmployee={(emp) => {
+              setProfileEmployee(null);
+              useAppStore.getState().setEssPreviewEmployeeId(emp.id);
+            }}
           />
         </Suspense>
       )}

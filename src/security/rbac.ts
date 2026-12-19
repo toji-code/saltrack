@@ -47,7 +47,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   manageUsers: 'Manage Users',
 };
 
-export type DefaultRoleName = 'Owner' | 'Manager' | 'Accountant' | 'Supervisor';
+export type DefaultRoleName = 'Owner' | 'Manager' | 'Accountant' | 'Supervisor' | 'Employee';
 
 export const DEFAULT_ROLE_MATRIX: Record<DefaultRoleName, Record<PermissionKey, boolean>> = {
   Owner: {
@@ -86,6 +86,16 @@ export const DEFAULT_ROLE_MATRIX: Record<DefaultRoleName, Record<PermissionKey, 
     exportBackup: false,
     manageUsers: false,
   },
+  /** Read-only Employee Self-Service (ESS) role — scoped strictly to viewOwnRecords only. */
+  Employee: {
+    viewSalaries: false,
+    logWork: false,
+    editRates: false,
+    giveAdvances: false,
+    editPastFy: false,
+    exportBackup: false,
+    manageUsers: false,
+  },
 };
 
 function flag(value: boolean): BoolFlag {
@@ -99,6 +109,35 @@ export function hasPermission(
   if (!role) return false;
   const field = PERMISSION_FIELD_MAP[permission];
   return role[field] === 1;
+}
+
+/** Every valid role (including the read-only Employee ESS role) may view its own records. */
+export function canViewOwnRecords(role: RolePermissions | null | undefined): boolean {
+  return Boolean(role && role.is_deleted !== 1);
+}
+
+/**
+ * Checks whether `role` may view `targetEmployeeId`'s payroll/ledger records.
+ * - Roles with `viewSalaries` can view any employee in the company.
+ * - `Employee` ESS role can strictly view ONLY their own matching `viewerEmployeeId`.
+ */
+export function canViewEmployeeRecord(
+  role: RolePermissions | null | undefined,
+  viewerEmployeeId: string | null | undefined,
+  targetEmployeeId: string,
+): boolean {
+  if (!role || role.is_deleted === 1) return false;
+  if (hasPermission(role, 'viewSalaries')) return true;
+  if (role.name === 'Employee') {
+    return Boolean(viewerEmployeeId) && viewerEmployeeId === targetEmployeeId;
+  }
+  return false;
+}
+
+/** Returns true when a role is the restricted ESS Employee view-only preset. */
+export function isEmployeeSelfServiceRole(role: RolePermissions | null | undefined): boolean {
+  if (!role) return false;
+  return role.name === 'Employee' && ALL_PERMISSION_KEYS.every((k) => !hasPermission(role, k));
 }
 
 export class PermissionDeniedError extends Error {
