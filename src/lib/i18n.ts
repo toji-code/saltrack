@@ -11,6 +11,7 @@ const en = {
   'nav.employees': 'Employees & Rates',
   'nav.worklog': 'Daily Work Log',
   'nav.ledger': 'Ledger & Payroll',
+  'nav.audit': 'Audit Log',
   'nav.settings': 'Settings',
   'fy.active': 'Active FY',
   'fy.nonCurrentBanner':

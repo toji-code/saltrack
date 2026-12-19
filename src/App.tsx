@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ClipboardList,
   Contrast,
+  History,
   LayoutDashboard,
   Lock,
   Menu,
@@ -41,6 +42,9 @@ const WorkLogView = lazy(() =>
 );
 const LedgerPayrollView = lazy(() =>
   import('./views/LedgerPayrollView').then((m) => ({ default: m.LedgerPayrollView })),
+);
+const AuditLogView = lazy(() =>
+  import('./views/AuditLogView').then((m) => ({ default: m.AuditLogView })),
 );
 const SettingsView = lazy(() =>
   import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
@@ -118,6 +122,7 @@ export function App() {
     { id: 'employees', label: t('nav.employees'), icon: Users },
     { id: 'worklog', label: t('nav.worklog'), icon: ClipboardList },
     { id: 'ledger', label: t('nav.ledger'), icon: Wallet },
+    { id: 'audit', label: t('nav.audit'), icon: History },
     { id: 'settings', label: t('nav.settings'), icon: Settings },
   ];
 
@@ -443,6 +448,8 @@ export function App() {
                     onRefresh={refreshWorkspace}
                     onClockSkew={setClockSkewStatus}
                   />
+                ) : activeRoute === 'audit' ? (
+                  <AuditLogView workspace={workspace!} company={company} />
                 ) : (
                   <SettingsView
                     workspace={workspace!}

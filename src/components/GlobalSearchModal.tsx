@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   ClipboardList,
+  History,
   LayoutDashboard,
   Ruler,
   Search,
@@ -25,6 +26,7 @@ const ROUTE_ITEMS: { route: NavRoute; label: string; icon: typeof LayoutDashboar
   { route: 'employees', label: 'Employees & Rates', icon: Users },
   { route: 'worklog', label: 'Daily Work Log', icon: ClipboardList },
   { route: 'ledger', label: 'Ledger & Payroll', icon: Wallet },
+  { route: 'audit', label: 'Audit Log', icon: History },
   { route: 'settings', label: 'Settings', icon: Settings },
 ];
 

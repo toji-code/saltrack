@@ -4,7 +4,7 @@ import type { ThemeMode } from '../core/types';
 import type { IdleTimeoutOption } from '../hooks/useIdleLock';
 import type { HashedSecurityQuestion } from '../security/crypto';
 
-export type NavRoute = 'dashboard' | 'employees' | 'worklog' | 'ledger' | 'settings';
+export type NavRoute = 'dashboard' | 'employees' | 'worklog' | 'ledger' | 'audit' | 'settings';
 
 export interface ActiveFyOption {
   id: string;
