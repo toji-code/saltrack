@@ -70,6 +70,7 @@ export const workLogEntryTypeSchema = z.enum([
   'attendance',
   'shift',
 ]);
+export const workLogApprovalStatusSchema = z.enum(['pending', 'approved', 'rejected']);
 
 export const ledgerEntryKindSchema = z.enum([
   'opening_balance',
@@ -300,6 +301,8 @@ export const workLogSchema = z.object({
   currency_code: CURRENCY_CODE_SCHEMA,
   exchange_rate_e6: positiveMinorUnitStringSchema,
   computed_amount_minor: minorUnitStringSchema,
+  approval_status: workLogApprovalStatusSchema.optional().default('approved'),
+  rejected_qty_scaled: minorUnitStringSchema.optional().default('0'),
   is_deleted: BOOL_FLAG_SCHEMA,
   notes: z.string().max(1000).nullable(),
   created_by: UUID_SCHEMA,

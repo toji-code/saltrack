@@ -441,6 +441,7 @@ export function App() {
                     workspace={workspace!}
                     company={company}
                     activeFy={activeFy}
+                    activeRole={activeRole}
                     onRefresh={refreshWorkspace}
                     onClockSkew={setClockSkewStatus}
                   />

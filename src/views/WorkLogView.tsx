@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ClipboardPlus, Layers, Trash2 } from 'lucide-react';
+import { CheckCircle2, ClipboardPlus, Layers, Trash2, XCircle } from 'lucide-react';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
 import { TablePagination } from '../components/TablePagination';
 import {
@@ -20,10 +20,13 @@ import type {
   Company,
   FinancialYear,
   PayCycle,
+  RolePermissions,
   WorkLog,
+  WorkLogApprovalStatus,
   WorkLogEntryType,
 } from '../core/types';
 import { checkClockSkew, type ClockSkewStatus } from '../security/clockSkew';
+import { hasPermission } from '../security/rbac';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
 
@@ -31,6 +34,7 @@ interface WorkLogViewProps {
   workspace: WorkspaceSnapshot;
   company: Company;
   activeFy: FinancialYear;
+  activeRole?: RolePermissions | null;
   onRefresh: () => Promise<void>;
   onClockSkew: (status: ClockSkewStatus) => void;
 }
@@ -48,9 +52,14 @@ export function WorkLogView({
   workspace,
   company,
   activeFy,
+  activeRole = null,
   onRefresh,
   onClockSkew,
 }: WorkLogViewProps) {
+  const canApprove =
+    hasPermission(activeRole, 'editRates') ||
+    activeRole?.name === 'Owner' ||
+    activeRole?.name === 'Manager';
   const activeEmployees = useMemo(
     () => workspace.employees.filter((e) => e.status === 'active'),
     [workspace.employees],
@@ -333,6 +342,39 @@ export function WorkLogView({
       })),
       commit,
     );
+  };
+
+  const handleSetApprovalStatus = async (log: WorkLog, nextStatus: WorkLogApprovalStatus) => {
+    if (!canApprove) {
+      setFeedback('RBAC: Approving or rejecting work logs requires Owner/Manager or Edit Rates permission.');
+      return;
+    }
+    const adapter = getStorageAdapter();
+    const now = new Date().toISOString();
+    await adapter.workLogs.upsert({
+      ...log,
+      approval_status: nextStatus,
+      updated_at: now,
+    });
+    await adapter.auditLog.append({
+      id: makeEntityId('aud'),
+      company_id: company.id,
+      user_id: workspace.users[0]?.id ?? 'usr-owner',
+      timestamp: now,
+      entity_type: 'work_logs',
+      entity_id: log.id,
+      action: 'update',
+      field_name: 'approval_status',
+      old_value: log.approval_status ?? 'approved',
+      new_value: nextStatus,
+      reason: `Supervisor marked work log as ${nextStatus}`,
+      is_past_fy_edit: activeFy.is_current === 0 ? 1 : 0,
+      is_deleted: 0,
+      created_at: now,
+      updated_at: now,
+    });
+    setFeedback(`Work log marked ${nextStatus}.`);
+    await onRefresh();
   };
 
   const handleSoftDeleteLog = async (log: WorkLog) => {
@@ -712,6 +754,7 @@ export function WorkLogView({
                 <th className="px-4 py-2 text-right font-semibold">Qty</th>
                 <th className="px-4 py-2 text-right font-semibold">Rate</th>
                 <th className="px-4 py-2 text-right font-semibold">Gross</th>
+                <th className="px-4 py-2 font-semibold">Status</th>
                 <th className="px-4 py-2 text-right font-semibold">Action</th>
               </tr>
             </thead>
@@ -719,6 +762,8 @@ export function WorkLogView({
               {paginatedHistory.map((log) => {
                 const emp = empMap.get(log.employee_id);
                 const unit = unitMap.get(log.unit_id);
+                const status: WorkLogApprovalStatus = log.approval_status ?? 'approved';
+                const rejScaled = log.rejected_qty_scaled ? deserializeMinor(log.rejected_qty_scaled) : 0n;
                 return (
                   <tr key={log.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
                     <td className="px-4 py-2 font-mono">{formatDate(log.work_date, company.date_format)}</td>
@@ -726,6 +771,11 @@ export function WorkLogView({
                     <td className="px-4 py-2">{unit?.code ?? log.unit_id} · {log.entry_type}</td>
                     <td className="px-4 py-2 text-right font-mono tabular-nums">
                       {minorToDecimalString(deserializeMinor(log.quantity_scaled), unit?.decimal_places ?? 0)}
+                      {rejScaled > 0n && (
+                        <div className="text-[10px] text-amber-600">
+                          -{minorToDecimalString(rejScaled, unit?.decimal_places ?? 0)} rej
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-right font-mono tabular-nums">
                       {fmt(deserializeMinor(log.applied_rate_minor), log.currency_code)}
@@ -733,23 +783,64 @@ export function WorkLogView({
                     <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums">
                       {fmt(deserializeMinor(log.computed_amount_minor), log.currency_code)}
                     </td>
-                    <td className="px-4 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleSoftDeleteLog(log)}
-                        title="Soft-delete log (audit logged)"
-                        className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px]"
-                        style={{ borderColor: 'var(--border-color)' }}
+                    <td className="px-4 py-2">
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase"
+                        style={{
+                          backgroundColor:
+                            status === 'approved'
+                              ? 'var(--accent-soft)'
+                              : 'var(--warning-bg)',
+                          color:
+                            status === 'approved'
+                              ? 'var(--text-primary)'
+                              : 'var(--warning-text)',
+                        }}
                       >
-                        <Trash2 className="h-3 w-3" /> Soft Delete
-                      </button>
+                        {status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        {canApprove && status !== 'approved' && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetApprovalStatus(log, 'approved')}
+                            title="Approve work log"
+                            className="rounded border p-1"
+                            style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canApprove && status !== 'rejected' && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetApprovalStatus(log, 'rejected')}
+                            title="Reject work log (excluded from payroll)"
+                            className="rounded border p-1"
+                            style={{ borderColor: 'var(--warning-border)', color: 'var(--warning-text)' }}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleSoftDeleteLog(log)}
+                          title="Soft-delete log (audit logged)"
+                          className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px]"
+                          style={{ borderColor: 'var(--border-color)' }}
+                        >
+                          <Trash2 className="h-3 w-3" /> Soft Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
               })}
               {filteredHistory.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center" style={{ color: 'var(--text-secondary)' }}>
+                  <td colSpan={8} className="px-4 py-8 text-center" style={{ color: 'var(--text-secondary)' }}>
                     No work logs recorded for these filters in {activeFy.label}.
                   </td>
                 </tr>

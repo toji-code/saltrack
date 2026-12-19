@@ -3,6 +3,7 @@ import { parseDecimalToMinor, parseScaledQuantity } from './money';
 import {
   calculatePayroll,
   calculateProRataFixedBase,
+  computePayableQuantityScaled,
   resolveEffectiveRate,
 } from './payrollEngine';
 import type { RateCard } from './types';
@@ -215,5 +216,65 @@ describe('Deterministic Rate Precedence & Payroll Engine', () => {
     expect(hybrid.nextOpeningBalanceRolloverMinor).toBe(-200_000n);
     expect(hybrid.deductionBreakdown.map((d) => d.priority)).toEqual([1, 2, 3, 4]);
     expect(hybrid.deductionBreakdown[3]?.unrecoveredMinor).toBe(200_000n);
+  });
+
+  it('excludes pending and rejected logs and nets out rework/rejected quantities via bigint', () => {
+    expect(
+      computePayableQuantityScaled({ quantityScaled: 100n, approvalStatus: 'pending' }),
+    ).toBe(0n);
+    expect(
+      computePayableQuantityScaled({ quantityScaled: 100n, approvalStatus: 'rejected' }),
+    ).toBe(0n);
+    expect(
+      computePayableQuantityScaled({
+        quantityScaled: 100n,
+        rejectedQtyScaled: 15n,
+        approvalStatus: 'approved',
+      }),
+    ).toBe(85n);
+    // Clamped safely at 0n when rejected >= logged
+    expect(
+      computePayableQuantityScaled({
+        quantityScaled: 20n,
+        rejectedQtyScaled: 50n,
+        approvalStatus: 'approved',
+      }),
+    ).toBe(0n);
+
+    const res = calculatePayroll({
+      workMode: 'unit',
+      cycleStartDate: '2026-04-01',
+      cycleEndDate: '2026-04-30',
+      joinedOn: '2025-01-01',
+      exitedOn: null,
+      unitAndTaskLines: [
+        // Legacy log (omitted approvalStatus -> approved): 10 pcs @ ₹100 = ₹1,000
+        { quantityScaled: 10n, quantityDecimals: 0, rateMinor: 10_000n },
+        // Approved with rework: 20 pcs - 5 rejected = 15 pcs @ ₹100 = ₹1,500
+        {
+          quantityScaled: 20n,
+          quantityDecimals: 0,
+          rateMinor: 10_000n,
+          approvalStatus: 'approved',
+          rejectedQtyScaled: 5n,
+        },
+        // Pending -> excluded (₹0)
+        {
+          quantityScaled: 50n,
+          quantityDecimals: 0,
+          rateMinor: 10_000n,
+          approvalStatus: 'pending',
+        },
+        // Rejected -> excluded (₹0)
+        {
+          quantityScaled: 30n,
+          quantityDecimals: 0,
+          rateMinor: 10_000n,
+          approvalStatus: 'rejected',
+        },
+      ],
+    });
+    expect(res.unitAndTaskEarningsMinor).toBe(250_000n);
+    expect(res.netPayableMinor).toBe(250_000n);
   });
 });

@@ -203,7 +203,11 @@ export function LedgerPayrollView({
           ),
       );
 
-      const unitTotalMinor = sumMinor(empLogs.map((w) => deserializeMinor(w.computed_amount_minor)));
+      const unitTotalMinor = sumMinor(
+        empLogs
+          .filter((w) => (w.approval_status ?? 'approved') === 'approved')
+          .map((w) => deserializeMinor(w.computed_amount_minor)),
+      );
 
       const result = calculatePayroll({
         workMode: emp.work_mode,

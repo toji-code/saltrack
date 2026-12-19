@@ -29,7 +29,13 @@ import {
   type MinorUnits,
   type RoundingRule,
 } from './money';
-import type { DeductionPriority, ISODate, RateCard, WorkMode } from './types';
+import type {
+  DeductionPriority,
+  ISODate,
+  RateCard,
+  WorkLogApprovalStatus,
+  WorkMode,
+} from './types';
 
 // --- Rate Resolution ---
 
@@ -140,6 +146,27 @@ export interface PieceOrTaskLine {
   quantityScaled: bigint;
   quantityDecimals: number;
   rateMinor: MinorUnits;
+  /** Defaults to `'approved'` for backward compatibility; `'pending'` and `'rejected'` pay 0n. */
+  approvalStatus?: WorkLogApprovalStatus;
+  /** Rejected/rework quantity subtracted from `quantityScaled` before multiplying by rate (clamped >= 0n). */
+  rejectedQtyScaled?: bigint;
+}
+
+/**
+ * Computes net payable scaled quantity after approval filtering and rework/scrap deduction.
+ * Pure bigint arithmetic — never returns negative quantity.
+ */
+export function computePayableQuantityScaled(params: {
+  quantityScaled: bigint;
+  rejectedQtyScaled?: bigint;
+  approvalStatus?: WorkLogApprovalStatus;
+}): bigint {
+  const status = params.approvalStatus ?? 'approved';
+  if (status !== 'approved') return 0n;
+  const rejected =
+    params.rejectedQtyScaled && params.rejectedQtyScaled > 0n ? params.rejectedQtyScaled : 0n;
+  const net = params.quantityScaled - rejected;
+  return net > 0n ? net : 0n;
 }
 
 export interface OvertimeInput {
@@ -307,13 +334,19 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
     ? (input.attendanceAdjustmentMinor ?? 0n)
     : 0n;
 
-  // 3. Unit / Piece-Rate & Task/Milestone earnings
+  // 3. Unit / Piece-Rate & Task/Milestone earnings (only approved logs; nets out rejected/rework qty)
   const unitAndTaskEarningsMinor =
     allowUnits && input.unitAndTaskLines
       ? sumMinor(
-          input.unitAndTaskLines.map((line) =>
-            mulRate(line.quantityScaled, line.quantityDecimals, line.rateMinor),
-          ),
+          input.unitAndTaskLines.map((line) => {
+            const payableQty = computePayableQuantityScaled({
+              quantityScaled: line.quantityScaled,
+              rejectedQtyScaled: line.rejectedQtyScaled,
+              approvalStatus: line.approvalStatus,
+            });
+            if (payableQty === 0n) return 0n;
+            return mulRate(payableQty, line.quantityDecimals, line.rateMinor);
+          }),
         )
       : 0n;
 

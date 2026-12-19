@@ -61,6 +61,8 @@ export type WorkLogEntryType =
   | 'attendance'
   | 'shift';
 
+export type WorkLogApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export type LedgerEntryKind =
   | 'opening_balance'
   | 'fixed_base'
@@ -248,6 +250,10 @@ export interface WorkLog {
   currency_code: string;
   exchange_rate_e6: MinorUnitString;
   computed_amount_minor: MinorUnitString;
+  /** Optional supervisor approval state (defaults to 'approved' for backward compatibility). */
+  approval_status?: WorkLogApprovalStatus;
+  /** Optional rejected/rework quantity deducted before pay (scaled by unit decimal_places). */
+  rejected_qty_scaled?: MinorUnitString;
   is_deleted: BoolFlag;
   notes: string | null;
   created_by: UUID;
