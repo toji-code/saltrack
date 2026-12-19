@@ -12,6 +12,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "audit:invariants": "node scripts/check-invariants.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.0.6",
     "@tauri-apps/cli": "^2.2.7",
     "@types/react": "^19.0.8",

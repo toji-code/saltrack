@@ -23,46 +23,33 @@ permissions:
 
 jobs:
   checks:
-    name: Typecheck, Lint & Build (Scaffold Placeholder)
+    name: Audit, Typecheck, Lint, Test & Build
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check if Node project is initialized
-        id: check_pkg
-        run: |
-          if [ -f "package.json" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "No package.json found yet — repository is in spec/scaffold phase. Skipping Node checks."
-          fi
-
       - name: Setup Node.js
-        if: steps.check_pkg.outputs.exists == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Install dependencies
-        if: steps.check_pkg.outputs.exists == 'true'
         run: npm ci
 
+      - name: Invariant Audit (no floats, no hard-deletes, no secrets)
+        run: npm run audit:invariants
+
       - name: Typecheck
-        if: steps.check_pkg.outputs.exists == 'true'
-        run: npm run typecheck --if-present
+        run: npm run typecheck
 
       - name: Lint
-        if: steps.check_pkg.outputs.exists == 'true'
-        run: npm run lint --if-present
+        run: npm run lint
 
-      - name: Test
-        if: steps.check_pkg.outputs.exists == 'true'
-        run: npm test --if-present
+      - name: Unit Tests (Vitest)
+        run: npm test
 
       - name: Build web bundle
-        if: steps.check_pkg.outputs.exists == 'true'
-        run: npm run build --if-present
+        run: npm run build

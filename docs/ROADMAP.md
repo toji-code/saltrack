@@ -61,14 +61,16 @@ All platforms share **one React + TypeScript + Vite codebase** with strict adapt
 
 ---
 
-## V2 — Explicitly Deferred Items (OUT of MVP)
+## V2 — Post-MVP Features & Status
 
 > [!NOTE]
-> These items MUST NOT be pulled into MVP PRs or Phase 1–4 scope without an explicit roadmap update.
+> The items below have been built as **optional, backward-compatible V2 modules** in `v0.2.0-beta`, keeping 100% offline-first local storage as the default.
 
-1. **Supabase Free Tier live multi-user cloud sync** (real-time team collaboration across devices)
-2. **Photo proofs attached to work logs**
-3. **Rework / scrap / quality-rejection photo & penalty workflows**
-4. **Employee Self-Service (ESS) standalone portal**
-5. **Statutory tax filing automation (PF / ESI / TDS)**
-6. **Regional language translation packs** (English ships first using the i18n wrapper built in MVP)
+1. [x] **Supabase Free Tier live multi-user cloud sync** (Phase 4.1 — optional, offline-first outbox & conflict resolver)
+2. [x] **Photo proofs attached to work logs** (Phase 4.2 — compressed WebP/JPEG, lightbox review, quota monitor)
+3. [x] **Rework / scrap / quality-rejection tracking & approval workflow** (Phase 3.2 — `approval_status`, `rejected_qty_scaled`)
+4. [x] **Employee Self-Service (ESS) read-only portal & offline HTML statement** (Phase 4.3 — strictly scoped by `employee_id`)
+5. [x] **Interactive SVG analytics charts & Custom Report Builder** (Phase 4.4 — zero-dependency, `bigint`-safe geometry)
+6. [x] **Playwright E2E smoke suite & invariant audit script** (Phase 4.5 — `npm run test:e2e`, `npm run audit:invariants`)
+7. [x] **Hindi (`hi`) starter language pack** (Phase 2.8 — pluggable i18n pack system)
+8. [ ] **Statutory tax filing automation (PF / ESI / TDS)** — Out of scope (business recordkeeping tool only).

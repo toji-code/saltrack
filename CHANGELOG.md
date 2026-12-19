@@ -2,6 +2,30 @@
 
 All notable changes to **SalTrack: Staff & Output Pay** (by **Saltrix**) are documented in this file.
 
+## [0.2.0-beta] — 2026-12-19
+
+### Phase 4.1 — Optional Supabase Live Multi-User Sync & Conflict Resolution (`6976a4a`)
+- Added `src/sync/supabaseClient.ts` (`isSupabaseConfigured()`, graceful offline-only fallback), `docs/supabase_schema.sql` (14-table mirror with RLS policy templates), `src/sync/syncEngine.ts` (offline `sync_outbox` queue, batched delta push/pull, exponential backoff), and `src/sync/conflictResolver.ts` (`last_write_wins` for metadata, mandatory `flag_for_review` for money/rate/FY tables).
+- Added `src/components/SyncStatusBar.tsx` and Conflict Review Modal wired into `App.tsx`, `useAppStore.ts`, and `SettingsView.tsx`.
+
+### Phase 4.2 — Compressed WebP Photo Proofs & Storage Quota Guard (`a239bea`)
+- Added pure Canvas API `src/utils/imageCompressor.ts` (`800px` max edge, WebP quality `0.72` with JPEG fallback, `150 KB` cap, EXIF stripped via canvas redraw, SHA-256 hash).
+- Extended `WorkLog` / `workLogSchema` with optional backward-compatible photo proof fields, added `includePhotos` toggle in `backup.ts` & `SettingsView.tsx` (auto-defaults `false` > `5 MB`), **Attach Photo Proof** + **Lightbox Modal** with Approve/Reject actions in `WorkLogView.tsx`, and `navigator.storage.estimate()` quota monitor in `SettingsView.tsx`.
+
+### Phase 4.3 — Employee Self-Service (ESS) Read-Only Portal & Offline Statement (`ff64d1b`)
+- Added mobile-first, high-contrast `src/views/EmployeePortalView.tsx` strictly scoped to a single `employee_id` (zero company totals or other employees' salaries).
+- Expanded `src/security/rbac.ts` with read-only `Employee` role preset (`canViewOwnRecords`, `canViewEmployeeRecord`, `isEmployeeSelfServiceRole`).
+- Added `buildEmployeeStatementHtml()` in `src/utils/export.ts` (self-contained offline HTML, zero `<script>` tags, inline Light/Dark CSS, strictly escaped) and **Preview as Employee (ESS)** button in `EmployeeProfileDrawer.tsx`.
+
+### Phase 4.4 — Zero-Dependency SVG Analytics Charts & Custom Report Builder (`2ccd3af`)
+- Added `src/components/charts/chartScale.ts` (`bigint`-safe ratio scaling guarding `0`, negatives, `NaN`, and `Infinity`), `PayrollTrendChart.tsx`, `UnitOutputBreakdownChart.tsx`, and `AttendanceMixDonut.tsx` integrated into `DashboardView.tsx`.
+- Added lazy-loaded `src/components/ReportBuilderModal.tsx` with data-source/date/role/status filters, column toggles, live 20-row preview, **Export CSV**, and **Print Report (A4 Landscape)**.
+
+### Phase 4.5 — Playwright E2E Smoke Suite, Invariant Audit & v0.2.0-beta Prep
+- Added `playwright.config.ts` and `e2e/smoke.spec.ts` covering Onboarding, Employee persistence across reload, Work Log, Ledger & Payslip Preview layouts (`A4`/`A5`/`80mm`), and `Ctrl+K` Settings theme/language switching against `npm run preview`.
+- Added `scripts/check-invariants.mjs` (`npm run audit:invariants`) checking zero `parseFloat`, zero hard-deletes on `ledger_entries`/`audit_log`, and zero tracked secrets/DB files.
+- Wired `audit:invariants`, `typecheck`, `lint`, `test`, and `build` into `.github/workflows/ci-checks.yml` (preserving `paths-ignore` for docs-only commits).
+
 ## [0.1.0-alpha] — 2026-12-19
 
 ### Phase 0 — Specification & Repository Setup (`ecc3ef1`)

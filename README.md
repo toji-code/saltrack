@@ -69,19 +69,20 @@ Same codebase, phased delivery:
 
 | Phase | Platform | Packaging / Hosting | Status |
 | :--- | :--- | :--- | :--- |
-| **Phase 1 (MVP Core)** | Windows Desktop & Shared UI | Tauri v2 + React 19 + Vite 6 + Tailwind v4 | Code-Complete (v0.1.0-alpha) |
+| **Phase 1 (MVP Core)** | Windows Desktop & Shared UI | Tauri v2 + React 19 + Vite 6 + Tailwind v4 | Code-Complete (`v0.2.0-beta`) |
 | **Phase 2 (Web / PWA)** | Web / PWA | Cloudflare Pages (`*.pages.dev`, SW v2, chunk-split) | Ready to Deploy |
 | **Phase 3 (Desktop IPC & CI)** | Windows, Linux & macOS | Rust IPC scaffold + GitHub Actions `release.yml` | Ready to Tag / Build |
-| **Phase 4** | Android & iOS | `.apk` / `.aab` & iOS via Tauri v2 Mobile | Planned |
-| **V2 (Post-MVP)** | Cloud Team Sync & ESS | Supabase Free Tier live sync, photo proofs, ESS portal | Explicitly Deferred |
+| **Phase 4 (Mobile Target)** | Android & iOS | `.apk` / `.aab` & iOS via Tauri v2 Mobile | Planned |
+| **V2 (Optional Modules)** | Live Sync, Photo Proofs, ESS, Charts | Supabase sync, WebP proofs, ESS portal, SVG charts | Implemented (`v0.2.0-beta`) |
 
-### Current Alpha Verification Snapshot (`v0.1.0-alpha`)
-- **Unit Tests:** 15 test files — **57 / 57 passing** (Vitest)
+### Current Beta Verification Snapshot (`v0.2.0-beta`)
+- **Unit Tests:** 19 test files — **71 / 71 passing** (Vitest)
+- **E2E Smoke Suite:** Playwright (`npm run test:e2e`) covering Onboarding, Employee persistence, Work Log, Ledger & Payslip Preview (`A4`/`A5`/`80mm`), and `Ctrl+K` Settings theme/language switching
 - **TypeScript (`tsc --noEmit`):** 0 errors (strict mode)
 - **ESLint:** 0 errors, 0 warnings
-- **Production Bundle:** Main entry `~273 kB` (`~84 kB` gzip), 0 chunk-size warnings, lazy-loaded views & modals
+- **Production Bundle:** Main entry `~279 kB` (`~85 kB` gzip), 0 chunk-size warnings, lazy-loaded views & modals
 - **Languages:** English (`en`) & Hindi (`hi` starter pack) with pluggable fallback system
-- **Security Audit:** Zero `parseFloat` money math, zero hard-deletes on `ledger_entries`/`audit_log`, zero tracked secrets/DB files
+- **Invariant Audit (`npm run audit:invariants`):** Zero `parseFloat` money math, zero hard-deletes on `ledger_entries`/`audit_log`, zero tracked secrets/DB files
 
 ---
 
