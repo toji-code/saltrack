@@ -10,7 +10,11 @@ import {
 } from 'lucide-react';
 import {
   GOOGLE_OAUTH_TESTING_NOTICE,
+  ensureGoogleGsiLoaded,
+  getEnvGoogleClientId,
   getOAuthAdapter,
+  getStoredGoogleClientIdOverride,
+  setStoredGoogleClientIdOverride,
 } from '../auth/oauthAdapter';
 import {
   DEFAULT_FORWARD_FX_RATES_E6,
@@ -205,6 +209,29 @@ export function SettingsView({
   const [driveConnected, setDriveConnected] = useState<boolean>(oauthStatus.authenticated);
   const [driveFiles, setDriveFiles] = useState<DriveBackupFile[]>([]);
   const [busyDrive, setBusyDrive] = useState(false);
+  const [clientIdOverrideInput, setClientIdOverrideInput] = useState<string>(
+    () => getStoredGoogleClientIdOverride() ?? '',
+  );
+  const envClientId = getEnvGoogleClientId();
+
+  // Pre-warm Google Identity Services script on Web when OAuth is configured
+  useEffect(() => {
+    if (oauthStatus.platform === 'web' && oauthStatus.configured) {
+      void ensureGoogleGsiLoaded().catch(() => {
+        // Ignore silent prefetch errors; signIn() surfaces the actionable message
+      });
+    }
+  }, [oauthStatus.platform, oauthStatus.configured]);
+
+  const handleSaveClientIdOverride = () => {
+    setStoredGoogleClientIdOverride(clientIdOverrideInput);
+    setError(null);
+    setFeedback(
+      clientIdOverrideInput.trim()
+        ? 'Saved Google OAuth Client ID override in this browser.'
+        : 'Cleared Google OAuth Client ID override.',
+    );
+  };
 
   // Local RBAC / Operator Users state
   const [newUserName, setNewUserName] = useState('');
@@ -1147,6 +1174,28 @@ export function SettingsView({
           <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
             {GOOGLE_OAUTH_TESTING_NOTICE}
           </p>
+
+          {oauthStatus.platform === 'web' && !envClientId && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <input
+                type="text"
+                aria-label="Google OAuth Client ID override"
+                placeholder="Optional: paste Google Web Client ID (*.apps.googleusercontent.com)"
+                value={clientIdOverrideInput}
+                onChange={(e) => setClientIdOverrideInput(e.target.value)}
+                className="min-w-[260px] flex-1 rounded border px-2.5 py-1.5 font-mono text-[11px]"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+              />
+              <button
+                type="button"
+                onClick={handleSaveClientIdOverride}
+                className="rounded border px-2.5 py-1.5 text-[11px] font-semibold"
+                style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-surface)' }}
+              >
+                Save Client ID
+              </button>
+            </div>
+          )}
 
           {driveFiles.length > 0 && (
             <ul className="divide-y rounded border" style={{ borderColor: 'var(--border-color)' }}>
