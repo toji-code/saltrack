@@ -1,15 +1,20 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Bell,
   CalendarCheck2,
   CalendarDays,
   ChevronRight,
   ClipboardList,
   Contrast,
+  Database,
   HandCoins,
   HelpCircle,
   History,
+  Home,
+  Keyboard,
   LayoutDashboard,
   Lock,
   Menu,
@@ -17,6 +22,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   Search,
   Settings,
   Sun,
@@ -28,12 +34,14 @@ import {
 import { AppLockOverlay } from './components/AppLockOverlay';
 import { ClockSkewModal } from './components/ClockSkewModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
+import { NavigationGestureIndicator } from './components/NavigationGestureIndicator';
 import { OnboardingView } from './components/OnboardingView';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { SyncStatusBar } from './components/SyncStatusBar';
 import { ViewLoadingSkeleton } from './components/ViewLoadingSkeleton';
 import { WebShowcaseBanner } from './components/WebShowcaseBanner';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { ThemeMode } from './core/types';
 import { useIdleLock } from './hooks/useIdleLock';
 import { t } from './lib/i18n';
@@ -117,6 +125,13 @@ export function App() {
     syncPendingCount,
     syncConflicts,
     setActiveRoute,
+    navigateHome,
+    goBack,
+    goForward,
+    routeHistory,
+    forwardHistory,
+    shortcutsModalOpen,
+    setShortcutsModalOpen,
     setTheme,
     setActiveFyId,
     setActiveUserId,
@@ -130,7 +145,9 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [sidebarFilter, setSidebarFilter] = useState('');
   const [clockSkewStatus, setClockSkewStatus] = useState<ClockSkewStatus | null>(null);
+  const sidebarFilterRef = useRef<HTMLInputElement | null>(null);
 
   useIdleLock({
     enabled: appLockEnabled,
@@ -160,21 +177,83 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [setActiveRoute]);
 
-  // Global Ctrl+K / Cmd+K search and Escape modal close shortcuts
+  // Global keyboard navigation with editable-field guard
   useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
-        setSearchOpen(false);
-        setPrivacyOpen(false);
-        setClockSkewStatus(null);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        if (sidebarFilterRef.current && !sidebarCollapsed) {
+          e.preventDefault();
+          sidebarFilterRef.current.focus();
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (searchOpen) {
+          setSearchOpen(false);
+        } else if (shortcutsModalOpen) {
+          setShortcutsModalOpen(false);
+        } else if (privacyOpen) {
+          setPrivacyOpen(false);
+        } else if (alertsOpen) {
+          setAlertsOpen(false);
+        } else if (clockSkewStatus) {
+          setClockSkewStatus(null);
+        } else {
+          goBack();
+        }
+        return;
+      }
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goBack();
+        return;
+      }
+      if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        goForward();
+        return;
+      }
+      if (isEditable(e.target)) return;
+
+      if (e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setActiveRoute('employees');
+      } else if (e.altKey && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        setActiveRoute('work-log');
+      } else if (e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setActiveRoute('payroll');
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsModalOpen(!shortcutsModalOpen);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [
+    alertsOpen,
+    clockSkewStatus,
+    goBack,
+    goForward,
+    privacyOpen,
+    searchOpen,
+    setActiveRoute,
+    setShortcutsModalOpen,
+    shortcutsModalOpen,
+    sidebarCollapsed,
+  ]);
 
   // Touch `language` so React re-renders translated labels immediately on locale switch
   void language;
@@ -480,6 +559,16 @@ export function App() {
             })}
           </div>
 
+          <button
+            type="button"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+            onClick={() => setShortcutsModalOpen(true)}
+            className="hidden rounded-md p-1.5 hover:bg-white/10 sm:inline-flex"
+          >
+            <Keyboard className="h-4 w-4" />
+          </button>
+
           {/* Operator Avatar Chip */}
           <span
             title={activeUser ? `${activeUser.display_name} (${activeRole?.name ?? 'User'})` : 'Operator'}
@@ -547,46 +636,87 @@ export function App() {
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto p-2.5" aria-label="Primary navigation">
-            {groupedNav.map((group) => (
-              <div key={group.id} className="space-y-0.5">
-                {!sidebarCollapsed && (
-                  <div
-                    className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider"
-                    style={{ color: 'var(--text-sidebar-muted)' }}
-                  >
-                    {group.label}
-                  </div>
-                )}
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = item.id === activeRoute;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={item.label}
-                      aria-label={item.label}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => setActiveRoute(item.id)}
-                      className={`flex w-full items-center rounded-lg border px-2.5 py-2 text-left text-[13px] transition-all ${
-                        sidebarCollapsed ? 'justify-center' : 'gap-2.5'
-                      } ${isActive ? 'font-semibold shadow-sm' : 'border-transparent font-medium hover:opacity-80'}`}
-                      style={{
-                        backgroundColor: isActive ? 'var(--sidebar-active-bg)' : 'transparent',
-                        color: isActive ? 'var(--sidebar-active-text)' : 'var(--text-sidebar)',
-                        borderColor: isActive ? 'var(--sidebar-active-border)' : 'transparent',
-                      }}
-                    >
-                      <Icon
-                        className="h-4 w-4 shrink-0"
-                        style={{ color: isActive ? 'var(--accent)' : 'var(--text-sidebar-muted)' }}
-                      />
-                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                    </button>
-                  );
-                })}
+            {!sidebarCollapsed && (
+              <div className="px-1">
+                <input
+                  ref={sidebarFilterRef}
+                  type="text"
+                  value={sidebarFilter}
+                  onChange={(e) => setSidebarFilter(e.target.value)}
+                  placeholder="Open anything... (Ctrl+F)"
+                  aria-label="Filter navigation pages"
+                  className="w-full rounded-lg border px-2.5 py-1.5 text-[11px] outline-none"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
               </div>
-            ))}
+            )}
+            {groupedNav.map((group) => {
+              const q = sidebarFilter.trim().toLowerCase();
+              const visibleItems = q
+                ? group.items.filter((i) => i.label.toLowerCase().includes(q) || i.id.includes(q))
+                : group.items;
+              if (visibleItems.length === 0) return null;
+              return (
+                <div key={group.id} className="space-y-0.5">
+                  {!sidebarCollapsed && (
+                    <div
+                      className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--text-sidebar-muted)' }}
+                    >
+                      {group.label}
+                    </div>
+                  )}
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = item.id === activeRoute;
+                    const hasQuickAdd =
+                      !sidebarCollapsed &&
+                      (item.id === 'employees' || item.id === 'work-log' || item.id === 'advances');
+                    return (
+                      <div key={item.id} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          title={item.label}
+                          aria-label={item.label}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => setActiveRoute(item.id)}
+                          className={`flex flex-1 items-center rounded-lg border px-2.5 py-2 text-left text-[13px] transition-all ${
+                            sidebarCollapsed ? 'justify-center' : 'gap-2.5'
+                          } ${isActive ? 'font-semibold shadow-sm' : 'border-transparent font-medium hover:opacity-80'}`}
+                          style={{
+                            backgroundColor: isActive ? 'var(--sidebar-active-bg)' : 'transparent',
+                            color: isActive ? 'var(--sidebar-active-text)' : 'var(--text-sidebar)',
+                            borderColor: isActive ? 'var(--sidebar-active-border)' : 'transparent',
+                          }}
+                        >
+                          <Icon
+                            className="h-4 w-4 shrink-0 select-none"
+                            style={{ color: isActive ? 'var(--accent)' : 'var(--text-sidebar-muted)' }}
+                          />
+                          {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                        </button>
+                        {hasQuickAdd && (
+                          <button
+                            type="button"
+                            title={`Quick open ${item.label}`}
+                            aria-label={`Quick add ${item.label}`}
+                            onClick={() => setActiveRoute(item.id)}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border opacity-70 hover:opacity-100"
+                            style={{ borderColor: 'var(--border-color)' }}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </nav>
 
           {/* Bottom Rail: Support/Legal & Offline Status Badge */}
@@ -639,38 +769,86 @@ export function App() {
             </div>
           )}
 
-          {/* Contextual Breadcrumb & Page Title Bar */}
-          {activeRoute !== 'dashboard' && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 sm:px-6"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-            >
-              <div>
-                <nav
-                  aria-label="Breadcrumb"
-                  className="flex items-center gap-1 text-[11px] font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <span>{currentGroupLabel}</span>
-                  <ChevronRight className="h-3 w-3" />
-                  <span style={{ color: 'var(--text-primary)' }}>{currentPageLabel}</span>
-                </nav>
-                <h1 className="text-lg font-bold leading-tight">{currentPageLabel}</h1>
-              </div>
-              {activeFy && (
-                <span
-                  className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-                  style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
-                >
-                  {activeFy.label}
-                </span>
-              )}
+          {/* Sub-Header Action Bar: History Back/Forward, Non-Destructive Home & Shortcut Pills */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs sm:px-6"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={routeHistory.length <= 1}
+                onClick={() => goBack()}
+                aria-label="Go back"
+                title="Back (Alt+←)"
+                className="inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold disabled:opacity-40"
+                style={{ borderColor: 'var(--border-color)' }}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back
+              </button>
+              <button
+                type="button"
+                disabled={forwardHistory.length === 0}
+                onClick={() => goForward()}
+                aria-label="Go forward"
+                title="Forward (Alt+→)"
+                className="inline-flex items-center rounded-md border px-1.5 py-1 disabled:opacity-40"
+                style={{ borderColor: 'var(--border-color)' }}
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateHome()}
+                aria-label="Go to Dashboard home"
+                className="inline-flex items-center gap-1 rounded-md border px-2 py-1 font-semibold"
+                style={{ borderColor: 'var(--border-color)' }}
+              >
+                <Home className="h-3.5 w-3.5" /> Home
+              </button>
+              <span className="mx-1 hidden h-4 w-px sm:inline-block" style={{ backgroundColor: 'var(--border-color)' }} />
+              <button
+                type="button"
+                onClick={() => setActiveRoute('employees')}
+                className="hidden items-center gap-1 rounded-md px-2 py-1 font-semibold sm:inline-flex"
+                style={{ backgroundColor: '#eff6ff', color: '#1d4ed8' }}
+              >
+                Staff <kbd className="text-[10px] opacity-70">Alt+S</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveRoute('work-log')}
+                className="hidden items-center gap-1 rounded-md px-2 py-1 font-semibold sm:inline-flex"
+                style={{ backgroundColor: '#f0fdfa', color: '#0f766e' }}
+              >
+                Work Log <kbd className="text-[10px] opacity-70">Alt+W</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveRoute('payroll')}
+                className="hidden items-center gap-1 rounded-md px-2 py-1 font-semibold sm:inline-flex"
+                style={{ backgroundColor: '#fef3c7', color: '#92400e' }}
+              >
+                Payroll <kbd className="text-[10px] opacity-70">Alt+P</kbd>
+              </button>
             </div>
-          )}
 
-        {/* Workspace Body */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="mx-auto max-w-6xl">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex items-center gap-1 text-[11px] font-medium"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>{currentGroupLabel}</span>
+              <ChevronRight className="h-3 w-3" />
+              <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {currentPageLabel}
+              </span>
+            </nav>
+          </div>
+
+          {/* Workspace Body */}
+          <main data-main-scroll="true" className="flex-1 overflow-y-auto px-4 pt-5 pb-8 sm:px-6">
+            <div className="mx-auto w-full max-w-full min-w-0 overflow-x-hidden">
             {workspaceQuery.isLoading ? (
               <div className="py-12 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
                 Loading encrypted workspace adapter...
@@ -790,16 +968,22 @@ export function App() {
           </div>
         </main>
 
-        {/* Legal Disclaimer Footer */}
+        {/* Thin Bottom Status Bar (DB Health, Offline-First Indicator & Legal Links) */}
         <footer
-          className="flex flex-wrap items-center justify-center gap-2 border-t px-4 py-2 text-center text-xs sm:px-6"
+          className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-1.5 text-[11px] sm:px-6"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',
             color: 'var(--text-secondary)',
           }}
         >
-          <span>{t('legal.disclaimer')}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--text-primary)' }}>
+              <Database className="h-3 w-3" style={{ color: 'var(--accent)' }} />
+              {adapter.descriptor.engineName}
+            </span>
+            <span className="hidden sm:inline">{t('legal.disclaimer')}</span>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -831,6 +1015,13 @@ export function App() {
         </footer>
       </div>
       </div>
+
+      <NavigationGestureIndicator />
+
+      <KeyboardShortcutsModal
+        open={shortcutsModalOpen}
+        onClose={() => setShortcutsModalOpen(false)}
+      />
 
       <GlobalSearchModal
         open={searchOpen}

@@ -19,6 +19,17 @@ import type { SyncPillStatus } from '../components/SyncStatusBar';
 
 export type { NavRoute };
 
+export const MAX_ROUTE_HISTORY = 50;
+
+export interface RouteHistoryEntry {
+  route: NavRoute;
+  scrollTop: number;
+  innerScrolls: Record<string, number>;
+  subTab?: string;
+  params?: Record<string, string>;
+  lastInteractedId?: string | null;
+}
+
 export interface ActiveFyOption {
   id: string;
   label: string;
@@ -30,9 +41,53 @@ export const SAMPLE_FY_OPTIONS: readonly ActiveFyOption[] = [
   { id: 'fy-2025-26', label: 'FY 2025-26', isCurrent: false },
 ];
 
+export function captureScrollSnapshot(): { scrollTop: number; innerScrolls: Record<string, number> } {
+  if (typeof document === 'undefined') {
+    return { scrollTop: 0, innerScrolls: {} };
+  }
+  const mainEl = document.querySelector<HTMLElement>('[data-main-scroll="true"]');
+  const scrollTop = mainEl ? mainEl.scrollTop : 0;
+  const innerScrolls: Record<string, number> = {};
+  document.querySelectorAll<HTMLElement>('[data-scroll-key]').forEach((el) => {
+    const key = el.getAttribute('data-scroll-key');
+    if (key) innerScrolls[key] = el.scrollTop;
+  });
+  return { scrollTop, innerScrolls };
+}
+
+export function restoreScrollSnapshot(
+  snapshot: Pick<RouteHistoryEntry, 'scrollTop' | 'innerScrolls'>,
+): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  let attempts = 0;
+  const apply = () => {
+    const mainEl = document.querySelector<HTMLElement>('[data-main-scroll="true"]');
+    if (mainEl) mainEl.scrollTop = snapshot.scrollTop;
+    for (const [key, pos] of Object.entries(snapshot.innerScrolls)) {
+      const el = document.querySelector<HTMLElement>(`[data-scroll-key="${key}"]`);
+      if (el) el.scrollTop = pos;
+    }
+    attempts += 1;
+    if (attempts < 4 && mainEl && Math.abs(mainEl.scrollTop - snapshot.scrollTop) > 2) {
+      window.requestAnimationFrame(apply);
+    }
+  };
+  window.requestAnimationFrame(() => window.requestAnimationFrame(apply));
+}
+
+function entryKey(entry: Pick<RouteHistoryEntry, 'route' | 'subTab' | 'params'>): string {
+  return `${entry.route}|${entry.subTab ?? ''}|${JSON.stringify(entry.params ?? {})}`;
+}
+
 const initialNavPrefs = loadNavPreferences();
 const initialRoute: NavRoute =
   typeof window !== 'undefined' ? parseRouteFromHash(window.location.hash) : 'dashboard';
+
+const initialHistoryEntry: RouteHistoryEntry = {
+  route: initialRoute,
+  scrollTop: 0,
+  innerScrolls: {},
+};
 
 function persistNav(state: {
   sidebarCollapsed: boolean;
@@ -50,8 +105,17 @@ function persistNav(state: {
   });
 }
 
+type BackInterceptor = () => boolean;
+
 interface AppState {
   activeRoute: NavRoute;
+  activeSubTab: string | null;
+  activeParams: Record<string, string>;
+  routeHistory: RouteHistoryEntry[];
+  forwardHistory: RouteHistoryEntry[];
+  backInterceptor: BackInterceptor | null;
+  shortcutsModalOpen: boolean;
+
   theme: ThemeMode;
   language: LanguageCode;
   activeFyId: string;
@@ -85,7 +149,17 @@ interface AppState {
   syncStrategy: ConflictStrategy;
   lastSyncedAt: string | null;
 
-  setActiveRoute: (route: NavRoute, options?: { skipHash?: boolean }) => void;
+  // Unified snapshot history navigation
+  setActiveRoute: (
+    route: NavRoute,
+    options?: { skipHash?: boolean; subTab?: string; params?: Record<string, string> },
+  ) => void;
+  navigateHome: () => void;
+  goBack: () => boolean;
+  goForward: () => boolean;
+  setBackInterceptor: (interceptor: BackInterceptor | null) => void;
+  setShortcutsModalOpen: (open: boolean) => void;
+
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (language: LanguageCode) => void;
   setActiveFyId: (fyId: string) => void;
@@ -120,8 +194,15 @@ interface AppState {
   }) => void;
 }
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   activeRoute: initialRoute,
+  activeSubTab: null,
+  activeParams: {},
+  routeHistory: [initialHistoryEntry],
+  forwardHistory: [],
+  backInterceptor: null,
+  shortcutsModalOpen: false,
+
   theme: 'light',
   language: 'en',
   activeFyId: 'fy-2026-27',
@@ -152,15 +233,138 @@ export const useAppStore = create<AppState>((set) => ({
   syncStrategy: 'flag_for_review',
   lastSyncedAt: null,
 
-  setActiveRoute: (activeRoute, options) => {
+  setActiveRoute: (nextRoute, options) => {
+    const state = get();
+    const scrollSnap = captureScrollSnapshot();
+    const nextEntry: RouteHistoryEntry = {
+      route: nextRoute,
+      scrollTop: 0,
+      innerScrolls: {},
+      subTab: options?.subTab,
+      params: options?.params,
+    };
+
+    // Update current top snapshot scroll before pushing
+    const historyCopy = [...state.routeHistory];
+    if (historyCopy.length > 0) {
+      historyCopy[historyCopy.length - 1] = {
+        ...historyCopy[historyCopy.length - 1]!,
+        scrollTop: scrollSnap.scrollTop,
+        innerScrolls: scrollSnap.innerScrolls,
+      };
+    }
+
+    const top = historyCopy[historyCopy.length - 1];
+    // Consecutive Duplicate Guard
+    if (top && entryKey(top) === entryKey(nextEntry)) {
+      set({ sidebarOpen: false });
+      return;
+    }
+
+    const updatedHistory = [...historyCopy, nextEntry].slice(-MAX_ROUTE_HISTORY);
+
     if (!options?.skipHash && typeof window !== 'undefined') {
-      const targetHash = routeToHash(activeRoute);
+      const targetHash = routeToHash(nextRoute);
       if (window.location.hash !== targetHash) {
         window.location.hash = targetHash;
       }
     }
-    set({ activeRoute, sidebarOpen: false });
+
+    set({
+      activeRoute: nextRoute,
+      activeSubTab: options?.subTab ?? null,
+      activeParams: options?.params ?? {},
+      routeHistory: updatedHistory,
+      forwardHistory: [],
+      sidebarOpen: false,
+    });
+    restoreScrollSnapshot(nextEntry);
   },
+
+  navigateHome: () => {
+    get().setActiveRoute('dashboard');
+  },
+
+  goBack: () => {
+    const state = get();
+    // Inline editor / drawer interceptor runs first
+    if (state.backInterceptor && state.backInterceptor()) {
+      return true;
+    }
+    // Root safety: strict no-op when at root
+    if (state.routeHistory.length <= 1) {
+      return false;
+    }
+
+    const scrollSnap = captureScrollSnapshot();
+    const outgoing: RouteHistoryEntry = {
+      ...state.routeHistory[state.routeHistory.length - 1]!,
+      scrollTop: scrollSnap.scrollTop,
+      innerScrolls: scrollSnap.innerScrolls,
+    };
+    const nextHistory = state.routeHistory.slice(0, -1);
+    const target = nextHistory[nextHistory.length - 1]!;
+    const nextForward = [outgoing, ...state.forwardHistory].slice(0, MAX_ROUTE_HISTORY);
+
+    if (typeof window !== 'undefined') {
+      const targetHash = routeToHash(target.route);
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
+
+    set({
+      activeRoute: target.route,
+      activeSubTab: target.subTab ?? null,
+      activeParams: target.params ?? {},
+      routeHistory: nextHistory,
+      forwardHistory: nextForward,
+      sidebarOpen: false,
+    });
+    restoreScrollSnapshot(target);
+    return true;
+  },
+
+  goForward: () => {
+    const state = get();
+    if (state.forwardHistory.length === 0) return false;
+
+    const scrollSnap = captureScrollSnapshot();
+    const historyCopy = [...state.routeHistory];
+    if (historyCopy.length > 0) {
+      historyCopy[historyCopy.length - 1] = {
+        ...historyCopy[historyCopy.length - 1]!,
+        scrollTop: scrollSnap.scrollTop,
+        innerScrolls: scrollSnap.innerScrolls,
+      };
+    }
+
+    const target = state.forwardHistory[0]!;
+    const nextForward = state.forwardHistory.slice(1);
+    const nextHistory = [...historyCopy, target].slice(-MAX_ROUTE_HISTORY);
+
+    if (typeof window !== 'undefined') {
+      const targetHash = routeToHash(target.route);
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
+
+    set({
+      activeRoute: target.route,
+      activeSubTab: target.subTab ?? null,
+      activeParams: target.params ?? {},
+      routeHistory: nextHistory,
+      forwardHistory: nextForward,
+      sidebarOpen: false,
+    });
+    restoreScrollSnapshot(target);
+    return true;
+  },
+
+  setBackInterceptor: (backInterceptor) => set({ backInterceptor }),
+  setShortcutsModalOpen: (shortcutsModalOpen) => set({ shortcutsModalOpen }),
+
   setTheme: (theme) => set({ theme }),
   setLanguage: (language) => {
     setLocale(language);
