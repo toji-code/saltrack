@@ -84,6 +84,7 @@ import { LocalStorageOutboxStore, pushPendingChanges } from '../sync/syncEngine'
 import { downloadTextFile } from '../utils/export';
 import { NavigationPreferencesCard } from '../components/NavigationPreferencesCard';
 import { AccessibilitySettingsCard } from '../components/AccessibilitySettingsCard';
+import { SettingsSubNav, type SettingsSectionId } from '../components/SettingsSubNav';
 import {
   estimateTotalPhotoBytes,
   formatBytes,
@@ -115,6 +116,7 @@ export function SettingsView({
   onRefresh,
   onClockSkew,
 }: SettingsViewProps) {
+  const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSectionId>('general');
   const canExportBackup = hasPermission(activeRole, 'exportBackup');
   const canManageUsers = hasPermission(activeRole, 'manageUsers');
   const configureAppLock = useAppStore((s) => s.configureAppLock);
@@ -616,7 +618,20 @@ export function SettingsView({
   });
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+      <div className="lg:sticky lg:top-0">
+        <SettingsSubNav
+          activeSection={activeSettingsSection}
+          onSelect={(sec) => {
+            setActiveSettingsSection(sec);
+            const el = document.getElementById(`settings-sec-${sec}`);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          theme={theme}
+          onThemeChange={onThemeChange}
+        />
+      </div>
+      <div className="min-w-0 flex-1 space-y-6">
       {feedback && (
         <div
           className="rounded-lg border px-4 py-2 text-xs font-semibold"
@@ -1443,9 +1458,13 @@ export function SettingsView({
         )}
       </section>
 
-      <AccessibilitySettingsCard />
+      <div id="settings-sec-accessibility">
+        <AccessibilitySettingsCard />
+      </div>
 
-      <NavigationPreferencesCard />
+      <div id="settings-sec-workflow">
+        <NavigationPreferencesCard />
+      </div>
 
       {/* Restore Comparison Confirmation Dialog */}
       {stagedRestore && (
@@ -1511,6 +1530,7 @@ export function SettingsView({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

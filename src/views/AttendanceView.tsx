@@ -27,7 +27,7 @@ interface AttendanceViewProps {
   onRefresh: () => Promise<void>;
 }
 
-const CYCLE_ORDER: MusterStatus[] = ['P', '½', 'OT', 'A'];
+const CYCLE_ORDER: MusterStatus[] = ['P', '½', '¼', 'HRS', 'OT', 'A'];
 
 function getDatesInRange(startIso: string, endIso: string, maxDays = 14): string[] {
   const result: string[] = [];
@@ -101,8 +101,12 @@ export function AttendanceView({
       const existing = map.get(key);
       if (log.entry_type === 'overtime') {
         map.set(key, 'OT');
+      } else if (log.entry_type === 'hourly') {
+        if (existing !== 'OT') map.set(key, 'HRS');
+      } else if (log.entry_type === 'attendance' && log.quantity_scaled === '25') {
+        if (existing !== 'OT' && existing !== 'HRS') map.set(key, '¼');
       } else if (log.entry_type === 'attendance' && log.quantity_scaled === '50') {
-        if (existing !== 'OT') map.set(key, '½');
+        if (existing !== 'OT' && existing !== 'HRS') map.set(key, '½');
       } else if (log.entry_type === 'attendance' && log.quantity_scaled === '0') {
         if (!existing) map.set(key, 'A');
       } else {
@@ -124,8 +128,20 @@ export function AttendanceView({
       asOfDate: workDate,
     });
     const now = new Date().toISOString();
-    const qty = nextStatus === 'P' ? '100' : nextStatus === '½' ? '50' : nextStatus === 'OT' ? '150' : '0';
-    const entryType: WorkLog['entry_type'] = nextStatus === 'OT' ? 'overtime' : 'attendance';
+    const qty =
+      nextStatus === 'P'
+        ? '100'
+        : nextStatus === '½'
+          ? '50'
+          : nextStatus === '¼'
+            ? '25'
+            : nextStatus === 'HRS'
+              ? '800'
+              : nextStatus === 'OT'
+                ? '150'
+                : '0';
+    const entryType: WorkLog['entry_type'] =
+      nextStatus === 'OT' ? 'overtime' : nextStatus === 'HRS' ? 'hourly' : 'attendance';
     const existingLog = workspace.workLogs.find(
       (w) =>
         w.is_deleted === 0 &&
@@ -209,6 +225,8 @@ export function AttendanceView({
   const badgeStyle = (status: MusterStatus) => {
     if (status === 'P') return { backgroundColor: '#dcfce7', color: '#166534' };
     if (status === '½') return { backgroundColor: '#fef3c7', color: '#92400e' };
+    if (status === '¼') return { backgroundColor: '#ffedd5', color: '#9a3412' };
+    if (status === 'HRS') return { backgroundColor: '#e0e7ff', color: '#3730a3' };
     if (status === 'OT') return { backgroundColor: '#dbeafe', color: '#1e40af' };
     return { backgroundColor: '#fee2e2', color: '#991b1b' };
   };
@@ -218,7 +236,7 @@ export function AttendanceView({
       {/* Contextual Header & Deep Links */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Click any cell to cycle <strong>P → ½ → OT → A</strong>. Showing up to 14 days per view.
+          Click any cell to cycle <strong>P → ½ → ¼ → HRS → OT → A</strong>. Showing up to 14 days per view.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -289,7 +307,7 @@ export function AttendanceView({
             className="rounded-lg border px-2 py-1"
             style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
           />
-          {(['P', '½', 'A'] as MusterStatus[]).map((st) => (
+          {(['P', '½', '¼', 'HRS', 'A'] as MusterStatus[]).map((st) => (
             <button
               key={st}
               type="button"

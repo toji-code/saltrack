@@ -8,7 +8,6 @@ import {
   CalendarDays,
   ChevronRight,
   ClipboardList,
-  Contrast,
   Database,
   HandCoins,
   HelpCircle,
@@ -19,13 +18,11 @@ import {
   Lock,
   Menu,
   Monitor,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Search,
   Settings,
-  Sun,
   Tag,
   Users,
   Wallet,
@@ -42,7 +39,6 @@ import { SyncStatusBar } from './components/SyncStatusBar';
 import { ViewLoadingSkeleton } from './components/ViewLoadingSkeleton';
 import { WebShowcaseBanner } from './components/WebShowcaseBanner';
 import { useRef, type ReactNode } from 'react';
-import type { ThemeMode } from './core/types';
 import { useIdleLock } from './hooks/useIdleLock';
 import { t } from './lib/i18n';
 import {
@@ -53,6 +49,7 @@ import {
   parseRouteFromHash,
   type NavRoute,
 } from './lib/navigation';
+import { createDebouncedNavLogger } from './lib/telemetry';
 import type { ClockSkewStatus } from './security/clockSkew';
 import { getStorageAdapter } from './storage';
 import { useInvalidateWorkspace, useWorkspaceData } from './storage/queries';
@@ -148,9 +145,12 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [sidebarFilter, setSidebarFilter] = useState('');
   const [clockSkewStatus, setClockSkewStatus] = useState<ClockSkewStatus | null>(null);
   const sidebarFilterRef = useRef<HTMLInputElement | null>(null);
+  const navLoggerRef = useRef(createDebouncedNavLogger(1000));
+  const prevRouteRef = useRef<NavRoute | null>(null);
 
   useIdleLock({
     enabled: appLockEnabled,
@@ -301,6 +301,20 @@ export function App() {
     return workspace.rolesPermissions.find((r) => r.id === activeUser.role_id) ?? null;
   }, [workspace, activeUser]);
 
+  // Debounced structured telemetry audit logging for route transitions
+  useEffect(() => {
+    if (!company || !activeUser) return;
+    if (prevRouteRef.current !== null && prevRouteRef.current !== activeRoute) {
+      navLoggerRef.current.log({
+        companyId: company.id,
+        userId: activeUser.id,
+        fromRoute: prevRouteRef.current,
+        toRoute: activeRoute,
+      });
+    }
+    prevRouteRef.current = activeRoute;
+  }, [activeRoute, company, activeUser]);
+
   const resolveRouteLabel = (route: NavRoute) =>
     routeLabelOverrides[route] ?? t(getNavItemMeta(route).labelKey);
 
@@ -344,12 +358,6 @@ export function App() {
     .join('')
     .slice(0, 2)
     .toUpperCase();
-
-  const themeOptions: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
-    { id: 'light', label: t('theme.light'), icon: Sun },
-    { id: 'dark', label: t('theme.dark'), icon: Moon },
-    { id: 'high-contrast', label: t('theme.highContrast'), icon: Contrast },
-  ];
 
   // Isolated read-only Employee Self-Service (ESS) preview — hides admin chrome & company totals
   if (essPreviewEmployeeId && workspace && company) {
@@ -553,51 +561,84 @@ export function App() {
             )}
           </div>
 
-          <div
-            className="hidden items-center rounded-md border border-white/15 bg-white/10 p-0.5 sm:inline-flex"
-            role="group"
-            aria-label="Display theme"
-          >
-            {themeOptions.map((option) => {
-              const Icon = option.icon;
-              const selected = theme === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  title={option.label}
-                  aria-label={option.label}
-                  onClick={() => setTheme(option.id)}
-                  className="rounded px-1.5 py-1 transition-colors"
-                  style={{
-                    backgroundColor: selected ? 'rgba(255,255,255,0.22)' : 'transparent',
-                    color: selected ? '#ffffff' : 'var(--text-topbar-muted)',
-                  }}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              );
-            })}
-          </div>
-
           <button
             type="button"
-            title="Keyboard shortcuts (?)"
-            aria-label="Keyboard shortcuts"
-            onClick={() => setShortcutsModalOpen(true)}
-            className="hidden rounded-md p-1.5 hover:bg-white/10 sm:inline-flex"
+            onClick={() => setActiveRoute('settings')}
+            aria-label="Open Settings"
+            title="Settings"
+            className="rounded-md p-1.5 hover:bg-white/10"
           >
-            <Keyboard className="h-4 w-4" />
+            <Settings className="h-4 w-4" />
           </button>
 
-          {/* Operator Avatar Chip */}
-          <span
-            title={activeUser ? `${activeUser.display_name} (${activeRole?.name ?? 'User'})` : 'Operator'}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 text-xs font-bold"
-            style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
-          >
-            {userInitials}
-          </span>
+          {/* Round Profile / Operator / Google Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((o) => !o)}
+              aria-label="Profile and workspace menu"
+              title={activeUser ? `${activeUser.display_name} (${activeRole?.name ?? 'User'})` : 'Operator'}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 text-xs font-bold hover:bg-white/20"
+              style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
+            >
+              {userInitials}
+            </button>
+            {profileMenuOpen && (
+              <div
+                className="absolute right-0 top-10 z-50 w-64 space-y-2 rounded-xl border p-3 text-xs shadow-xl"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <div className="border-b pb-2" style={{ borderColor: 'var(--border-color)' }}>
+                  <div className="font-bold">{activeUser?.display_name ?? 'Owner'}</div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    {company?.name ?? 'Workspace'} · {activeRole?.name ?? 'Owner'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setActiveRoute('settings');
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:opacity-80"
+                  style={{ backgroundColor: 'var(--bg-app)' }}
+                >
+                  <span>Settings, Theme &amp; Google Sync</span>
+                  <Settings className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setShortcutsModalOpen(true);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:opacity-80"
+                  style={{ backgroundColor: 'var(--bg-app)' }}
+                >
+                  <span>Keyboard Shortcuts</span>
+                  <Keyboard className="h-3.5 w-3.5" />
+                </button>
+                {appLockEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setIsLocked(true);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left font-semibold"
+                    style={{ backgroundColor: 'var(--warning-bg)', color: 'var(--warning-text)' }}
+                  >
+                    <span>{t('lock.lockNow')}</span>
+                    <Lock className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

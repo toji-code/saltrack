@@ -181,7 +181,7 @@ export function downloadTextFile(filename: string, content: string, mimeType = '
 
 // --- Factory / Workshop / Contractor Register Formatters ---
 
-export type MusterStatus = 'P' | '½' | 'A' | 'OT';
+export type MusterStatus = 'P' | '½' | '¼' | 'HRS' | 'A' | 'OT';
 
 export interface MusterRollEmployeeRow {
   employeeCode: string;

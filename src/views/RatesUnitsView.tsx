@@ -3,8 +3,10 @@ import { ArrowRight, Calculator, Plus, Ruler, Tag, Users } from 'lucide-react';
 import {
   deserializeMinor,
   formatCurrency,
+  minorToDecimalString,
   parseDecimalToMinor,
 } from '../core/money';
+import { computeItemUsageByEmployee } from '../core/interconnectedBalance';
 import { resolveEffectiveRate } from '../core/payrollEngine';
 import type {
   Company,
@@ -94,6 +96,13 @@ export function RatesUnitsView({
     });
     return { employee: emp, card };
   }, [empMap, testEmpId, testUnitId, testDate, workspace.rateCards]);
+
+  const itemUsageRows = useMemo(() => {
+    const unitId = testUnitId || workspace.units[0]?.id;
+    if (!unitId) return [];
+    return computeItemUsageByEmployee(workspace, unitId, activeFy.id);
+  }, [workspace, testUnitId, activeFy.id]);
+  const selectedUsageUnit = unitMap.get(testUnitId || workspace.units[0]?.id || '');
 
   const handleCreateUnit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -484,6 +493,60 @@ export function RatesUnitsView({
           </form>
         </section>
       </div>
+
+      {/* Used By Employees / Item Usage Ledger */}
+      <section
+        className="rounded-xl border p-5"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold">
+            Used By Employees — {selectedUsageUnit ? `${selectedUsageUnit.code} (${selectedUsageUnit.name})` : 'Select Item'}
+          </h2>
+          <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            Synced live from Work Done entries in {activeFy.label}
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-left text-xs">
+            <thead style={{ backgroundColor: 'var(--bg-subtle)' }}>
+              <tr>
+                <th className="px-3 py-2 font-bold">Employee</th>
+                <th className="px-3 py-2 text-right font-bold">Entries</th>
+                <th className="px-3 py-2 text-right font-bold">Qty Produced</th>
+                <th className="px-3 py-2 text-right font-bold">Approved Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {itemUsageRows.map((row) => (
+                <tr key={row.employeeId} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <td className="px-3 py-2 font-semibold">
+                    {row.employeeName}{' '}
+                    <span className="font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      ({row.employeeCode})
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{row.logCount}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">
+                    {minorToDecimalString(row.qtyScaled, selectedUsageUnit?.decimal_places ?? 0)}{' '}
+                    {selectedUsageUnit?.code ?? ''}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono font-bold tabular-nums">
+                    {fmt(row.amountMinor)}
+                  </td>
+                </tr>
+              ))}
+              {itemUsageRows.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-6 text-center" style={{ color: 'var(--text-secondary)' }}>
+                    No Work Done entries recorded for this item in {activeFy.label}.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* All Rate Cards History Table */}
       <section
