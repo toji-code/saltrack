@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Camera, CheckCircle2, ClipboardPlus, Layers, Trash2, X, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, ClipboardPlus, Layers, ShoppingCart, Trash2, X, XCircle } from 'lucide-react';
 import {
   compressImageToWebP,
   formatBytes,
@@ -7,6 +7,12 @@ import {
 } from '../utils/imageCompressor';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
 import { TablePagination } from '../components/TablePagination';
+import {
+  TransactionDetailScreen,
+  type TransactionDetailData,
+} from '../components/TransactionDetailScreen';
+import { WorkDoneCartScreen } from '../components/WorkDoneCartScreen';
+import { computeEmployeeLiveBalance } from '../core/interconnectedBalance';
 import {
   computeFyRolloverPreviewDiff,
   type FyRolloverPreviewDiff,
@@ -75,6 +81,8 @@ export function WorkLogView({
   );
 
   const [entryMode, setEntryMode] = useState<'single' | 'bulk'>('single');
+  const [cartOpen, setCartOpen] = useState(false);
+  const [detailData, setDetailData] = useState<TransactionDetailData | null>(null);
   const [workDate, setWorkDate] = useState<string>(
     activeFy.is_current === 1 ? '2026-04-06' : activeFy.end_date,
   );
@@ -472,7 +480,15 @@ export function WorkLogView({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setCartOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            <ShoppingCart className="h-3.5 w-3.5" /> + Add Work Done (Cart)
+          </button>
           <label className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
             Work Date:
           </label>
@@ -823,7 +839,51 @@ export function WorkLogView({
                 const status: WorkLogApprovalStatus = log.approval_status ?? 'approved';
                 const rejScaled = log.rejected_qty_scaled ? deserializeMinor(log.rejected_qty_scaled) : 0n;
                 return (
-                  <tr key={log.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <tr
+                    key={log.id}
+                    onClick={() => {
+                      if (window.getSelection()?.toString().trim()) return;
+                      const bal = computeEmployeeLiveBalance(workspace, log.employee_id, activeFy.id);
+                      setDetailData({
+                        id: log.id,
+                        kindLabel: 'Work Done',
+                        employeeName: emp?.full_name ?? log.employee_id,
+                        employeeCode: emp?.employee_code ?? '',
+                        date: formatDate(log.work_date, company.date_format),
+                        status,
+                        amountFormatted: fmt(deserializeMinor(log.computed_amount_minor), log.currency_code),
+                        notes: log.notes ?? '',
+                        updatedAt: log.updated_at,
+                        metadataRows: [
+                          { label: 'Unit / Type', value: `${unit?.code ?? log.unit_id} · ${log.entry_type}` },
+                          {
+                            label: 'Quantity',
+                            value: minorToDecimalString(deserializeMinor(log.quantity_scaled), unit?.decimal_places ?? 0),
+                          },
+                          {
+                            label: 'Rework / Rejected',
+                            value: minorToDecimalString(rejScaled, unit?.decimal_places ?? 0),
+                          },
+                          {
+                            label: 'Applied Rate',
+                            value: fmt(deserializeMinor(log.applied_rate_minor), log.currency_code),
+                          },
+                          {
+                            label: 'Employee Total Earned (FY)',
+                            value: fmt(bal.totalWorkDoneMinor),
+                          },
+                          {
+                            label: 'Employee Net Balance',
+                            value: fmt(bal.netDueMinor),
+                          },
+                        ],
+                        canReverse: log.is_deleted === 0,
+                        onReverse: async () => handleSoftDeleteLog(log),
+                      });
+                    }}
+                    className="cursor-pointer border-t transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
                     <td className="px-4 py-2 font-mono">{formatDate(log.work_date, company.date_format)}</td>
                     <td className="px-4 py-2 font-medium">{emp?.full_name ?? log.employee_id}</td>
                     <td className="px-4 py-2">{unit?.code ?? log.unit_id} · {log.entry_type}</td>
@@ -901,7 +961,10 @@ export function WorkLogView({
                         )}
                         <button
                           type="button"
-                          onClick={() => handleSoftDeleteLog(log)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSoftDeleteLog(log);
+                          }}
                           title="Soft-delete log (audit logged)"
                           className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px]"
                           style={{ borderColor: 'var(--border-color)' }}
@@ -1016,6 +1079,20 @@ export function WorkLogView({
           </div>
         </div>
       )}
+
+      {cartOpen && (
+        <WorkDoneCartScreen
+          workspace={workspace}
+          company={company}
+          activeFy={activeFy}
+          actorUserId={workspace.users[0]?.id ?? 'usr-owner'}
+          onClose={() => setCartOpen(false)}
+          onSaved={onRefresh}
+          onClockSkew={onClockSkew}
+        />
+      )}
+
+      <TransactionDetailScreen detail={detailData} onClose={() => setDetailData(null)} />
     </div>
   );
 }

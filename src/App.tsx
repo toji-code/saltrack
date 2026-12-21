@@ -447,7 +447,7 @@ export function App() {
           </button>
 
           {workspace && activeFy && (
-            <label className="hidden items-center gap-1.5 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-semibold sm:inline-flex">
+            <div className="hidden items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-1 text-xs font-semibold sm:inline-flex">
               <CalendarDays className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               <select
                 aria-label="Select active fiscal year"
@@ -457,11 +457,21 @@ export function App() {
               >
                 {workspace.financialYears.map((fy) => (
                   <option key={fy.id} value={fy.id} className="text-black">
-                    {fy.label}
+                    {fy.label} {fy.is_current === 0 ? '(Archived)' : ''}
                   </option>
                 ))}
               </select>
-            </label>
+              <button
+                type="button"
+                title="Create / close / reopen Fiscal Years in Settings"
+                aria-label="Manage fiscal years"
+                onClick={() => setActiveRoute('settings')}
+                className="ml-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold hover:bg-white/20"
+                style={{ color: 'var(--accent)' }}
+              >
+                Manage
+              </button>
+            </div>
           )}
 
           {workspace && activeUser && workspace.users.length > 0 && (

@@ -10,6 +10,11 @@ import {
 } from 'lucide-react';
 import { FyImpactPreviewModal } from '../components/FyImpactPreviewModal';
 import { TablePagination } from '../components/TablePagination';
+import {
+  TransactionDetailScreen,
+  type TransactionDetailData,
+} from '../components/TransactionDetailScreen';
+import { computeEmployeeLiveBalance } from '../core/interconnectedBalance';
 
 const PayslipPreviewModal = lazy(() =>
   import('../components/PayslipPreviewModal').then((m) => ({ default: m.PayslipPreviewModal })),
@@ -91,6 +96,7 @@ export function LedgerPayrollView({
   const [reportDeptFilter, setReportDeptFilter] = useState<string>('all');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [ledgerPage, setLedgerPage] = useState(1);
+  const [detailData, setDetailData] = useState<TransactionDetailData | null>(null);
   const LEDGER_PAGE_SIZE = 100;
   const [previewState, setPreviewState] = useState<{
     data: PrintablePayslipData;
@@ -958,7 +964,48 @@ export function LedgerPayrollView({
             </thead>
             <tbody>
               {paginatedLedgerRows.map((entry) => (
-                <tr key={entry.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                <tr
+                  key={entry.id}
+                  onClick={() => {
+                    if (window.getSelection()?.toString().trim()) return;
+                    const emp = empMap.get(entry.employee_id);
+                    const bal = computeEmployeeLiveBalance(workspace, entry.employee_id, activeFy.id);
+                    setDetailData({
+                      id: entry.id,
+                      kindLabel: `Ledger (${entry.entry_kind})`,
+                      employeeName: emp?.full_name ?? entry.employee_id,
+                      employeeCode: emp?.employee_code ?? '',
+                      date: formatDate(entry.effective_date, company.date_format),
+                      status: entry.entry_kind === 'reversal' ? 'reversed' : 'approved',
+                      amountFormatted:
+                        fxMode === 'consolidated'
+                          ? fmt(
+                              convertToBaseMinor({
+                                amountMinor: deserializeMinor(entry.amount_minor),
+                                currencyCode: entry.currency_code,
+                                baseCurrencyCode: company.base_currency_code,
+                                lockedExchangeRateE6: entry.exchange_rate_e6,
+                              }),
+                              company.base_currency_code,
+                            )
+                          : fmt(deserializeMinor(entry.amount_minor), entry.currency_code),
+                      notes: entry.reason ?? '',
+                      updatedAt: entry.updated_at,
+                      metadataRows: [
+                        { label: 'Entry Kind', value: entry.entry_kind },
+                        { label: 'Direction', value: entry.direction.toUpperCase() },
+                        { label: 'Locked FX Rate (e6)', value: entry.exchange_rate_e6 },
+                        { label: 'Reverses Entry ID', value: entry.reverses_entry_id ?? '—' },
+                        { label: 'Employee Total Paid (FY)', value: fmt(bal.totalPaidMinor) },
+                        { label: 'Employee Net Balance', value: fmt(bal.netDueMinor) },
+                      ],
+                      canReverse: entry.entry_kind !== 'reversal',
+                      onReverse: async () => handleReverseEntry(entry),
+                    });
+                  }}
+                  className="cursor-pointer border-t transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
                   <td className="px-4 py-2 font-mono">{formatDate(entry.effective_date, company.date_format)}</td>
                   <td className="px-4 py-2 font-medium">{empMap.get(entry.employee_id)?.full_name ?? entry.employee_id}</td>
                   <td className="px-4 py-2">{entry.entry_kind}</td>
@@ -983,7 +1030,10 @@ export function LedgerPayrollView({
                     {entry.entry_kind !== 'reversal' && (
                       <button
                         type="button"
-                        onClick={() => handleReverseEntry(entry)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReverseEntry(entry);
+                        }}
                         className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px]"
                         style={{ borderColor: 'var(--border-color)' }}
                       >
@@ -1218,6 +1268,8 @@ export function LedgerPayrollView({
           />
         </Suspense>
       )}
+
+      <TransactionDetailScreen detail={detailData} onClose={() => setDetailData(null)} />
     </div>
   );
 }
