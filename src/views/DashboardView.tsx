@@ -458,7 +458,7 @@ export function DashboardView({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('worklog')}
+            onClick={() => onNavigate('work-log')}
             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
           >
@@ -466,11 +466,11 @@ export function DashboardView({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('ledger')}
+            onClick={() => onNavigate('advances')}
             className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
           >
-            <HandCoins className="h-3.5 w-3.5" /> Advance / Settle
+            <HandCoins className="h-3.5 w-3.5" /> Record Advance
           </button>
           <button
             type="button"
@@ -533,11 +533,11 @@ export function DashboardView({
           <h2 className="text-sm font-bold">Unit Output Analytics ({activeFy.label})</h2>
           <button
             type="button"
-            onClick={() => onNavigate('worklog')}
+            onClick={() => onNavigate('rates')}
             className="inline-flex items-center gap-1 text-xs font-semibold"
             style={{ color: 'var(--accent)' }}
           >
-            View Logs <ArrowRight className="h-3.5 w-3.5" />
+            Edit Rates <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 

@@ -3,11 +3,21 @@ import type { DateFormat, NumberLocale, RoundingRule } from '../core/money';
 import type { ThemeMode } from '../core/types';
 import type { IdleTimeoutOption } from '../hooks/useIdleLock';
 import { setLocale, type LanguageCode } from '../lib/i18n';
+import {
+  DEFAULT_NAV_PREFERENCES,
+  getNavItemMeta,
+  loadNavPreferences,
+  parseRouteFromHash,
+  routeToHash,
+  saveNavPreferences,
+  type NavRoute,
+  type PersistedNavPreferences,
+} from '../lib/navigation';
 import type { HashedSecurityQuestion } from '../security/crypto';
 import type { ConflictItem, ConflictStrategy } from '../sync/conflictResolver';
 import type { SyncPillStatus } from '../components/SyncStatusBar';
 
-export type NavRoute = 'dashboard' | 'employees' | 'worklog' | 'ledger' | 'audit' | 'settings';
+export type { NavRoute };
 
 export interface ActiveFyOption {
   id: string;
@@ -20,6 +30,26 @@ export const SAMPLE_FY_OPTIONS: readonly ActiveFyOption[] = [
   { id: 'fy-2025-26', label: 'FY 2025-26', isCurrent: false },
 ];
 
+const initialNavPrefs = loadNavPreferences();
+const initialRoute: NavRoute =
+  typeof window !== 'undefined' ? parseRouteFromHash(window.location.hash) : 'dashboard';
+
+function persistNav(state: {
+  sidebarCollapsed: boolean;
+  hiddenRoutes: NavRoute[];
+  routeOrder: NavRoute[];
+  routeLabelOverrides: Partial<Record<NavRoute, string>>;
+  defaultFilters: PersistedNavPreferences['defaultFilters'];
+}) {
+  saveNavPreferences({
+    sidebarCollapsed: state.sidebarCollapsed,
+    hiddenRoutes: state.hiddenRoutes,
+    routeOrder: state.routeOrder,
+    routeLabelOverrides: state.routeLabelOverrides,
+    defaultFilters: state.defaultFilters,
+  });
+}
+
 interface AppState {
   activeRoute: NavRoute;
   theme: ThemeMode;
@@ -31,6 +61,13 @@ interface AppState {
   dateFormat: DateFormat;
   roundingRule: RoundingRule;
   sidebarOpen: boolean;
+
+  // Sidebar & workspace personalization (persisted locally)
+  sidebarCollapsed: boolean;
+  hiddenRoutes: NavRoute[];
+  routeOrder: NavRoute[];
+  routeLabelOverrides: Partial<Record<NavRoute, string>>;
+  defaultFilters: PersistedNavPreferences['defaultFilters'];
 
   // Optional App Lock runtime state (disabled by default)
   appLockEnabled: boolean;
@@ -48,7 +85,7 @@ interface AppState {
   syncStrategy: ConflictStrategy;
   lastSyncedAt: string | null;
 
-  setActiveRoute: (route: NavRoute) => void;
+  setActiveRoute: (route: NavRoute, options?: { skipHash?: boolean }) => void;
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (language: LanguageCode) => void;
   setActiveFyId: (fyId: string) => void;
@@ -58,6 +95,12 @@ interface AppState {
   setDateFormat: (format: DateFormat) => void;
   setRoundingRule: (rule: RoundingRule) => void;
   setSidebarOpen: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleRouteVisibility: (route: NavRoute) => void;
+  moveRouteOrder: (route: NavRoute, direction: 'up' | 'down') => void;
+  setRouteLabelOverride: (route: NavRoute, label: string) => void;
+  setDefaultFilters: (patch: Partial<PersistedNavPreferences['defaultFilters']>) => void;
+  resetNavPreferences: () => void;
   setIsLocked: (locked: boolean) => void;
   setSyncStrategy: (strategy: ConflictStrategy) => void;
   setSyncState: (patch: {
@@ -78,7 +121,7 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set) => ({
-  activeRoute: 'dashboard',
+  activeRoute: initialRoute,
   theme: 'light',
   language: 'en',
   activeFyId: 'fy-2026-27',
@@ -88,6 +131,12 @@ export const useAppStore = create<AppState>((set) => ({
   dateFormat: 'DD/MM/YYYY',
   roundingRule: '0.01',
   sidebarOpen: false,
+
+  sidebarCollapsed: initialNavPrefs.sidebarCollapsed,
+  hiddenRoutes: initialNavPrefs.hiddenRoutes,
+  routeOrder: initialNavPrefs.routeOrder,
+  routeLabelOverrides: initialNavPrefs.routeLabelOverrides,
+  defaultFilters: initialNavPrefs.defaultFilters,
 
   appLockEnabled: false,
   isLocked: false,
@@ -103,7 +152,15 @@ export const useAppStore = create<AppState>((set) => ({
   syncStrategy: 'flag_for_review',
   lastSyncedAt: null,
 
-  setActiveRoute: (activeRoute) => set({ activeRoute, sidebarOpen: false }),
+  setActiveRoute: (activeRoute, options) => {
+    if (!options?.skipHash && typeof window !== 'undefined') {
+      const targetHash = routeToHash(activeRoute);
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+    }
+    set({ activeRoute, sidebarOpen: false });
+  },
   setTheme: (theme) => set({ theme }),
   setLanguage: (language) => {
     setLocale(language);
@@ -116,6 +173,63 @@ export const useAppStore = create<AppState>((set) => ({
   setDateFormat: (dateFormat) => set({ dateFormat }),
   setRoundingRule: (roundingRule) => set({ roundingRule }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  setSidebarCollapsed: (sidebarCollapsed) =>
+    set((state) => {
+      const next = { ...state, sidebarCollapsed };
+      persistNav(next);
+      return { sidebarCollapsed };
+    }),
+  toggleRouteVisibility: (route) =>
+    set((state) => {
+      if (getNavItemMeta(route).isCore) return state;
+      const hiddenRoutes = state.hiddenRoutes.includes(route)
+        ? state.hiddenRoutes.filter((r) => r !== route)
+        : [...state.hiddenRoutes, route];
+      persistNav({ ...state, hiddenRoutes });
+      return { hiddenRoutes };
+    }),
+  moveRouteOrder: (route, direction) =>
+    set((state) => {
+      const idx = state.routeOrder.indexOf(route);
+      if (idx === -1) return state;
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= state.routeOrder.length) return state;
+      const routeOrder = [...state.routeOrder];
+      const temp = routeOrder[idx]!;
+      routeOrder[idx] = routeOrder[swapIdx]!;
+      routeOrder[swapIdx] = temp;
+      persistNav({ ...state, routeOrder });
+      return { routeOrder };
+    }),
+  setRouteLabelOverride: (route, label) =>
+    set((state) => {
+      const trimmed = label.trim();
+      const routeLabelOverrides = { ...state.routeLabelOverrides };
+      if (!trimmed) {
+        delete routeLabelOverrides[route];
+      } else {
+        routeLabelOverrides[route] = trimmed;
+      }
+      persistNav({ ...state, routeLabelOverrides });
+      return { routeLabelOverrides };
+    }),
+  setDefaultFilters: (patch) =>
+    set((state) => {
+      const defaultFilters = { ...state.defaultFilters, ...patch };
+      persistNav({ ...state, defaultFilters });
+      return { defaultFilters };
+    }),
+  resetNavPreferences: () =>
+    set(() => {
+      saveNavPreferences(DEFAULT_NAV_PREFERENCES);
+      return {
+        sidebarCollapsed: DEFAULT_NAV_PREFERENCES.sidebarCollapsed,
+        hiddenRoutes: [...DEFAULT_NAV_PREFERENCES.hiddenRoutes],
+        routeOrder: [...DEFAULT_NAV_PREFERENCES.routeOrder],
+        routeLabelOverrides: {},
+        defaultFilters: { ...DEFAULT_NAV_PREFERENCES.defaultFilters },
+      };
+    }),
   setIsLocked: (isLocked) => set({ isLocked }),
   setSyncStrategy: (syncStrategy) => set({ syncStrategy }),
   setSyncState: (patch) =>

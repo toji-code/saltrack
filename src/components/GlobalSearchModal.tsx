@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react';
 import {
+  CalendarCheck2,
   ClipboardList,
+  HandCoins,
   History,
   LayoutDashboard,
   Ruler,
   Search,
   Settings,
+  Tag,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
 import type { Employee, Unit } from '../core/types';
-import type { NavRoute } from '../store/useAppStore';
+import { t } from '../lib/i18n';
+import { NAV_ITEMS, getNavGroupMeta } from '../lib/navigation';
+import { useAppStore, type NavRoute } from '../store/useAppStore';
 
 interface GlobalSearchModalProps {
   open: boolean;
@@ -21,14 +26,17 @@ interface GlobalSearchModalProps {
   onNavigate: (route: NavRoute) => void;
 }
 
-const ROUTE_ITEMS: { route: NavRoute; label: string; icon: typeof LayoutDashboard }[] = [
-  { route: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { route: 'employees', label: 'Employees & Rates', icon: Users },
-  { route: 'worklog', label: 'Daily Work Log', icon: ClipboardList },
-  { route: 'ledger', label: 'Ledger & Payroll', icon: Wallet },
-  { route: 'audit', label: 'Audit Log', icon: History },
-  { route: 'settings', label: 'Settings', icon: Settings },
-];
+const ROUTE_ICONS: Record<NavRoute, typeof LayoutDashboard> = {
+  dashboard: LayoutDashboard,
+  employees: Users,
+  rates: Tag,
+  'work-log': ClipboardList,
+  attendance: CalendarCheck2,
+  payroll: Wallet,
+  advances: HandCoins,
+  audit: History,
+  settings: Settings,
+};
 
 export function GlobalSearchModal({
   open,
@@ -38,10 +46,22 @@ export function GlobalSearchModal({
   onNavigate,
 }: GlobalSearchModalProps) {
   const [query, setQuery] = useState('');
+  const routeLabelOverrides = useAppStore((s) => s.routeLabelOverrides);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const views = ROUTE_ITEMS.filter((v) => !q || v.label.toLowerCase().includes(q));
+    const views = NAV_ITEMS.map((item) => ({
+      route: item.id,
+      label: routeLabelOverrides[item.id] ?? t(item.labelKey),
+      groupLabel: t(getNavGroupMeta(item.group).labelKey),
+      icon: ROUTE_ICONS[item.id],
+    })).filter(
+      (v) =>
+        !q ||
+        v.label.toLowerCase().includes(q) ||
+        v.groupLabel.toLowerCase().includes(q) ||
+        v.route.toLowerCase().includes(q),
+    );
     const emps = employees
       .filter(
         (e) =>
@@ -55,7 +75,7 @@ export function GlobalSearchModal({
       .filter((u) => !q || u.name.toLowerCase().includes(q) || u.code.toLowerCase().includes(q))
       .slice(0, 5);
     return { views, emps, matchingUnits };
-  }, [query, employees, units]);
+  }, [query, employees, units, routeLabelOverrides]);
 
   if (!open) return null;
 
@@ -79,7 +99,13 @@ export function GlobalSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search employees, units, or jump to view..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && results.views.length > 0) {
+                onNavigate(results.views[0]!.route);
+                onClose();
+              }
+            }}
+            placeholder="Search pages, employees, units..."
             className="w-full bg-transparent text-sm outline-none"
           />
           <button type="button" onClick={onClose} aria-label="Close search">
@@ -91,7 +117,7 @@ export function GlobalSearchModal({
           {results.views.length > 0 && (
             <div className="mb-2">
               <div className="px-2 py-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
-                Views
+                Pages
               </div>
               {results.views.map((item) => {
                 const Icon = item.icon;
@@ -104,10 +130,12 @@ export function GlobalSearchModal({
                       onClose();
                     }}
                     className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:opacity-80"
-                    style={{ backgroundColor: 'transparent' }}
                   >
-                    <Icon className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                    <Icon className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                     <span className="font-medium">{item.label}</span>
+                    <span className="ml-auto text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      {item.groupLabel}
+                    </span>
                   </button>
                 );
               })}
@@ -141,14 +169,14 @@ export function GlobalSearchModal({
           {results.matchingUnits.length > 0 && (
             <div>
               <div className="px-2 py-1 text-xs font-semibold uppercase" style={{ color: 'var(--text-secondary)' }}>
-                Units
+                Units &amp; Rates
               </div>
               {results.matchingUnits.map((unit) => (
                 <button
                   key={unit.id}
                   type="button"
                   onClick={() => {
-                    onNavigate('employees');
+                    onNavigate('rates');
                     onClose();
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:opacity-80"
@@ -165,7 +193,7 @@ export function GlobalSearchModal({
 
           {results.views.length === 0 && results.emps.length === 0 && results.matchingUnits.length === 0 && (
             <p className="px-3 py-6 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
-              No matching views, employees, or units.
+              No matching pages, employees, or units.
             </p>
           )}
         </div>

@@ -45,6 +45,7 @@ import type {
 import { checkClockSkew, type ClockSkewStatus } from '../security/clockSkew';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
+import { useAppStore } from '../store/useAppStore';
 import {
   DEFAULT_WHATSAPP_TEMPLATE,
   buildAdvanceOutstandingCsv,
@@ -708,6 +709,14 @@ export function LedgerPayrollView({
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
           >
             <HandCoins className="h-3.5 w-3.5" /> Record Advance / EMI
+          </button>
+          <button
+            type="button"
+            onClick={() => useAppStore.getState().setActiveRoute('advances')}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+          >
+            Advances &amp; Loans →
           </button>
           <button
             type="button"

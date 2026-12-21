@@ -1,18 +1,24 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CalendarCheck2,
   CalendarDays,
+  ChevronRight,
   ClipboardList,
   Contrast,
+  HandCoins,
   History,
   LayoutDashboard,
   Lock,
   Menu,
   Monitor,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   Sun,
+  Tag,
   Users,
   Wallet,
   X,
@@ -27,10 +33,18 @@ import { ViewLoadingSkeleton } from './components/ViewLoadingSkeleton';
 import type { ThemeMode } from './core/types';
 import { useIdleLock } from './hooks/useIdleLock';
 import { t } from './lib/i18n';
+import {
+  NAV_GROUPS,
+  getNavGroupMeta,
+  getNavItemMeta,
+  isRouteAllowedForRole,
+  parseRouteFromHash,
+  type NavRoute,
+} from './lib/navigation';
 import type { ClockSkewStatus } from './security/clockSkew';
 import { getStorageAdapter } from './storage';
 import { useInvalidateWorkspace, useWorkspaceData } from './storage/queries';
-import { useAppStore, type NavRoute } from './store/useAppStore';
+import { useAppStore } from './store/useAppStore';
 
 const DashboardView = lazy(() =>
   import('./views/DashboardView').then((m) => ({ default: m.DashboardView })),
@@ -38,11 +52,20 @@ const DashboardView = lazy(() =>
 const EmployeesView = lazy(() =>
   import('./views/EmployeesView').then((m) => ({ default: m.EmployeesView })),
 );
+const RatesUnitsView = lazy(() =>
+  import('./views/RatesUnitsView').then((m) => ({ default: m.RatesUnitsView })),
+);
 const WorkLogView = lazy(() =>
   import('./views/WorkLogView').then((m) => ({ default: m.WorkLogView })),
 );
+const AttendanceView = lazy(() =>
+  import('./views/AttendanceView').then((m) => ({ default: m.AttendanceView })),
+);
 const LedgerPayrollView = lazy(() =>
   import('./views/LedgerPayrollView').then((m) => ({ default: m.LedgerPayrollView })),
+);
+const AdvancesLoansView = lazy(() =>
+  import('./views/AdvancesLoansView').then((m) => ({ default: m.AdvancesLoansView })),
 );
 const AuditLogView = lazy(() =>
   import('./views/AuditLogView').then((m) => ({ default: m.AuditLogView })),
@@ -54,11 +77,17 @@ const EmployeePortalView = lazy(() =>
   import('./views/EmployeePortalView').then((m) => ({ default: m.EmployeePortalView })),
 );
 
-interface NavItem {
-  id: NavRoute;
-  label: string;
-  icon: typeof LayoutDashboard;
-}
+const ROUTE_ICONS: Record<NavRoute, typeof LayoutDashboard> = {
+  dashboard: LayoutDashboard,
+  employees: Users,
+  rates: Tag,
+  'work-log': ClipboardList,
+  attendance: CalendarCheck2,
+  payroll: Wallet,
+  advances: HandCoins,
+  audit: History,
+  settings: Settings,
+};
 
 export function App() {
   const {
@@ -69,6 +98,10 @@ export function App() {
     activeUserId,
     essPreviewEmployeeId,
     sidebarOpen,
+    sidebarCollapsed,
+    hiddenRoutes,
+    routeOrder,
+    routeLabelOverrides,
     appLockEnabled,
     isLocked,
     idleTimeout,
@@ -85,6 +118,7 @@ export function App() {
     setActiveUserId,
     setEssPreviewEmployeeId,
     setSidebarOpen,
+    setSidebarCollapsed,
     setIsLocked,
     resolveConflictItem,
   } = useAppStore();
@@ -112,6 +146,15 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Keep activeRoute synced with browser Back/Forward hash navigation
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveRoute(parseRouteFromHash(window.location.hash), { skipHash: true });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [setActiveRoute]);
+
   // Global Ctrl+K / Cmd+K search and Escape modal close shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -130,15 +173,6 @@ export function App() {
 
   // Touch `language` so React re-renders translated labels immediately on locale switch
   void language;
-
-  const navItems: readonly NavItem[] = [
-    { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
-    { id: 'employees', label: t('nav.employees'), icon: Users },
-    { id: 'worklog', label: t('nav.worklog'), icon: ClipboardList },
-    { id: 'ledger', label: t('nav.ledger'), icon: Wallet },
-    { id: 'audit', label: t('nav.audit'), icon: History },
-    { id: 'settings', label: t('nav.settings'), icon: Settings },
-  ];
 
   const workspace = workspaceQuery.data;
   const company = workspace?.companies[0] ?? null;
@@ -162,7 +196,33 @@ export function App() {
     return workspace.rolesPermissions.find((r) => r.id === activeUser.role_id) ?? null;
   }, [workspace, activeUser]);
 
-  const currentNav = navItems.find((item) => item.id === activeRoute) ?? navItems[0]!;
+  const resolveRouteLabel = (route: NavRoute) =>
+    routeLabelOverrides[route] ?? t(getNavItemMeta(route).labelKey);
+
+  // Build RBAC-filtered, user-ordered, user-hidden grouped sidebar sections
+  const groupedNav = useMemo(() => {
+    const hiddenSet = new Set<NavRoute>(hiddenRoutes);
+    const orderedMetas = routeOrder
+      .map((id) => getNavItemMeta(id))
+      .filter((meta) => isRouteAllowedForRole(meta.id, activeRole))
+      .filter((meta) => meta.isCore || !hiddenSet.has(meta.id));
+
+    return NAV_GROUPS.map((group) => ({
+      id: group.id,
+      label: t(group.labelKey),
+      items: orderedMetas
+        .filter((meta) => meta.group === group.id)
+        .map((meta) => ({
+          id: meta.id,
+          label: routeLabelOverrides[meta.id] ?? t(meta.labelKey),
+          icon: ROUTE_ICONS[meta.id],
+        })),
+    })).filter((g) => g.items.length > 0);
+  }, [routeOrder, hiddenRoutes, activeRole, routeLabelOverrides]);
+
+  const currentMeta = getNavItemMeta(activeRoute);
+  const currentGroupLabel = t(getNavGroupMeta(currentMeta.group).labelKey);
+  const currentPageLabel = resolveRouteLabel(activeRoute);
 
   const themeOptions: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
     { id: 'light', label: t('theme.light'), icon: Sun },
@@ -203,30 +263,45 @@ export function App() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r transition-transform lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r transition-all lg:static lg:translate-x-0 ${
+          sidebarCollapsed ? 'w-16' : 'w-64'
+        } ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         style={{
           backgroundColor: 'var(--bg-sidebar)',
           color: 'var(--text-sidebar)',
           borderColor: 'var(--border-color)',
         }}
       >
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-              >
-                ST
-              </span>
-              <span className="text-lg font-bold tracking-tight">{t('app.name')}</span>
-            </div>
-            <p className="mt-0.5 text-xs" style={{ color: 'var(--text-sidebar-muted)' }}>
-              {t('app.subtitle')} · {t('app.brand')}
-            </p>
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+          <div className="flex items-center gap-2 overflow-hidden">
+            <span
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-xs font-bold"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+            >
+              ST
+            </span>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="truncate text-base font-bold tracking-tight">{t('app.name')}</div>
+                <p className="truncate text-[11px]" style={{ color: 'var(--text-sidebar-muted)' }}>
+                  {t('app.subtitle')}
+                </p>
+              </div>
+            )}
           </div>
+          <button
+            type="button"
+            className="hidden rounded p-1 hover:bg-white/10 lg:inline-flex"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
           <button
             type="button"
             className="rounded p-1 lg:hidden"
@@ -237,34 +312,57 @@ export function App() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Primary navigation">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = item.id === activeRoute;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveRoute(item.id)}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors"
-                style={{
-                  backgroundColor: isActive ? 'var(--accent)' : 'transparent',
-                  color: isActive ? 'var(--accent-contrast)' : 'var(--text-sidebar)',
-                }}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 space-y-4 overflow-y-auto p-2.5" aria-label="Primary navigation">
+          {groupedNav.map((group) => (
+            <div key={group.id} className="space-y-1">
+              {!sidebarCollapsed && (
+                <div
+                  className="px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider"
+                  style={{ color: 'var(--text-sidebar-muted)' }}
+                >
+                  {group.label}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.id === activeRoute;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => setActiveRoute(item.id)}
+                    className={`flex w-full items-center rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors ${
+                      sidebarCollapsed ? 'justify-center' : 'gap-2.5'
+                    }`}
+                    style={{
+                      backgroundColor: isActive ? 'var(--accent)' : 'transparent',
+                      color: isActive ? 'var(--accent-contrast)' : 'var(--text-sidebar)',
+                    }}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        <div className="border-t border-white/10 p-4 text-xs" style={{ color: 'var(--text-sidebar-muted)' }}>
-          <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--text-sidebar)' }}>
-            <Monitor className="h-3.5 w-3.5" />
-            <span>{adapter.descriptor.label}</span>
+        <div className="border-t border-white/10 p-3 text-xs" style={{ color: 'var(--text-sidebar-muted)' }}>
+          <div
+            className={`flex items-center gap-2 font-medium ${sidebarCollapsed ? 'justify-center' : ''}`}
+            style={{ color: 'var(--text-sidebar)' }}
+            title={`${adapter.descriptor.label} · ${adapter.descriptor.engineName}`}
+          >
+            <Monitor className="h-3.5 w-3.5 shrink-0" />
+            {!sidebarCollapsed && <span className="truncate">{adapter.descriptor.label}</span>}
           </div>
-          <p className="mt-1 truncate">{adapter.descriptor.engineName}</p>
+          {!sidebarCollapsed && (
+            <p className="mt-1 truncate">{adapter.descriptor.engineName}</p>
+          )}
         </div>
       </aside>
 
@@ -286,7 +384,16 @@ export function App() {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-lg font-semibold leading-tight">{currentNav.label}</h1>
+              <nav
+                aria-label="Breadcrumb"
+                className="flex items-center gap-1 text-[11px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span>{currentGroupLabel}</span>
+                <ChevronRight className="h-3 w-3" />
+                <span style={{ color: 'var(--text-primary)' }}>{currentPageLabel}</span>
+              </nav>
+              <h1 className="text-lg font-semibold leading-tight">{currentPageLabel}</h1>
               {company && (
                 <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                   {company.name}
@@ -470,7 +577,16 @@ export function App() {
                     actorUserId={activeUser?.id ?? 'usr-owner'}
                     onRefresh={refreshWorkspace}
                   />
-                ) : activeRoute === 'worklog' ? (
+                ) : activeRoute === 'rates' ? (
+                  <RatesUnitsView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    activeRole={activeRole}
+                    onNavigate={setActiveRoute}
+                    onRefresh={refreshWorkspace}
+                  />
+                ) : activeRoute === 'work-log' ? (
                   <WorkLogView
                     workspace={workspace!}
                     company={company}
@@ -479,11 +595,32 @@ export function App() {
                     onRefresh={refreshWorkspace}
                     onClockSkew={setClockSkewStatus}
                   />
-                ) : activeRoute === 'ledger' ? (
+                ) : activeRoute === 'attendance' ? (
+                  <AttendanceView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    activeRole={activeRole}
+                    actorUserId={activeUser?.id ?? 'usr-owner'}
+                    onNavigate={setActiveRoute}
+                    onRefresh={refreshWorkspace}
+                  />
+                ) : activeRoute === 'payroll' ? (
                   <LedgerPayrollView
                     workspace={workspace!}
                     company={company}
                     activeFy={activeFy}
+                    onRefresh={refreshWorkspace}
+                    onClockSkew={setClockSkewStatus}
+                  />
+                ) : activeRoute === 'advances' ? (
+                  <AdvancesLoansView
+                    workspace={workspace!}
+                    company={company}
+                    activeFy={activeFy}
+                    activeRole={activeRole}
+                    actorUserId={activeUser?.id ?? 'usr-owner'}
+                    onNavigate={setActiveRoute}
                     onRefresh={refreshWorkspace}
                     onClockSkew={setClockSkewStatus}
                   />

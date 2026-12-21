@@ -13,7 +13,7 @@ function attachErrorGuards(page: Page, errors: string[]) {
 }
 
 test.describe('SalTrack production bundle smoke tests', () => {
-  test('critical offline-first user journeys work with zero console/page errors', async ({ page }) => {
+  test('critical offline-first multi-page journeys work with zero console/page errors', async ({ page }) => {
     const errors: string[] = [];
     attachErrorGuards(page, errors);
 
@@ -25,10 +25,10 @@ test.describe('SalTrack production bundle smoke tests', () => {
 
     await expect(page.getByText('Active Staff')).toBeVisible();
     await expect(page.getByText('Total Output Value')).toBeVisible();
-    await expect(page.getByText('Total Paid')).toBeVisible();
 
-    // 2. Navigate to Employees & Rates -> add new employee -> persists across reload
-    await page.getByRole('button', { name: /employees/i }).first().click();
+    // 2. Navigate to Employees -> add new employee -> persists across reload (with hash route)
+    await page.getByRole('button', { name: /^employees$/i }).first().click();
+    await expect(page).toHaveURL(/#\/employees/);
     await page.getByRole('button', { name: /add employee/i }).click();
 
     const uniqueName = `Smoke Tester ${Date.now()}`;
@@ -37,27 +37,30 @@ test.describe('SalTrack production bundle smoke tests', () => {
     await page.getByRole('button', { name: /save employee/i }).click();
     await expect(page.getByText(uniqueName)).toBeVisible();
 
-    // Reload to verify IndexedDB persistence
+    // Reload stays on #/employees and keeps IndexedDB data
     await page.reload();
-    await page.getByRole('button', { name: /employees/i }).first().click();
+    await expect(page).toHaveURL(/#\/employees/);
     await expect(page.getByText(uniqueName)).toBeVisible();
 
-    // 3. Navigate to Daily Work Log -> verify page renders & approval actions exist
-    await page.getByRole('button', { name: /work log/i }).first().click();
-    await expect(page.getByText(/gross/i).first()).toBeVisible();
+    // 3. Dedicated Rates & Units page
+    await page.getByRole('button', { name: /rates & units/i }).first().click();
+    await expect(page).toHaveURL(/#\/rates/);
+    await expect(page.getByText('Live Rate Precedence Tester')).toBeVisible();
 
-    // Try logging a unit entry if the form is present
-    const qtyInput = page.getByLabel(/quantity/i).first();
-    if (await qtyInput.isVisible().catch(() => false)) {
-      await qtyInput.fill('5');
-      const saveLogBtn = page.getByRole('button', { name: /save log|add log|log work/i }).first();
-      if (await saveLogBtn.isVisible().catch(() => false)) {
-        await saveLogBtn.click();
-      }
-    }
+    // 4. Dedicated Work Logs & Attendance pages
+    await page.getByRole('button', { name: /work logs/i }).first().click();
+    await expect(page).toHaveURL(/#\/work-log/);
 
-    // 4. Open Ledger & Payroll -> inspect cycle summary -> Payslip Preview Modal layouts
-    await page.getByRole('button', { name: /ledger/i }).first().click();
+    await page.getByRole('button', { name: /attendance & shifts/i }).first().click();
+    await expect(page).toHaveURL(/#\/attendance/);
+
+    // 5. Dedicated Payroll & Advances pages
+    await page.getByRole('button', { name: /advances & loans/i }).first().click();
+    await expect(page).toHaveURL(/#\/advances/);
+    await expect(page.getByText(/strict deduction priority order/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /payroll & cycles/i }).first().click();
+    await expect(page).toHaveURL(/#\/payroll/);
     await expect(page.getByText(/net payable/i).first()).toBeVisible();
 
     const previewBtn = page.getByRole('button', { name: /payslip|print preview/i }).first();
@@ -70,15 +73,17 @@ test.describe('SalTrack production bundle smoke tests', () => {
       await page.keyboard.press('Escape');
     }
 
-    // 5. Open Ctrl+K Global Search -> jump to Settings -> switch theme & language
+    // 6. Open Ctrl+K Global Search -> jump to Settings -> verify personalization card
     await page.keyboard.press('Control+k');
     const searchInput = page.getByPlaceholder(/search/i).first();
     await expect(searchInput).toBeVisible();
     await searchInput.fill('Settings');
     await searchInput.press('Enter');
+    await expect(page).toHaveURL(/#\/settings/);
+    await expect(page.getByText(/navigation & workspace personalization/i)).toBeVisible();
 
     // Theme toggles
-    for (const themeLabel of [/dark/i, /high-contrast/i, /light/i]) {
+    for (const themeLabel of [/dark/i, /high contrast/i, /light/i]) {
       const btn = page.getByRole('button', { name: themeLabel }).first();
       if (await btn.isVisible().catch(() => false)) {
         await btn.click();

@@ -461,6 +461,15 @@ export function EmployeesView({
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={() => useAppStore.getState().setActiveRoute('rates')}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+            >
+              <Tag className="h-3.5 w-3.5" /> Edit Rates →
+            </button>
           </div>
 
           <div className="overflow-x-auto">

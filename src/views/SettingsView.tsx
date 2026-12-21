@@ -82,6 +82,7 @@ import {
 } from '../sync/supabaseClient';
 import { LocalStorageOutboxStore, pushPendingChanges } from '../sync/syncEngine';
 import { downloadTextFile } from '../utils/export';
+import { NavigationPreferencesCard } from '../components/NavigationPreferencesCard';
 import {
   estimateTotalPhotoBytes,
   formatBytes,
@@ -1440,6 +1441,8 @@ export function SettingsView({
           </p>
         )}
       </section>
+
+      <NavigationPreferencesCard />
 
       {/* Restore Comparison Confirmation Dialog */}
       {stagedRestore && (
