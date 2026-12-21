@@ -79,6 +79,12 @@
   --warning-border: #ffffff;
 }
 
+:root {
+  --font-size-scale: 15px;
+  --font-family-ui: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  --font-weight-base: 400;
+}
+
 html,
 body,
 #root {
@@ -86,13 +92,9 @@ body,
   margin: 0;
   background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    Segoe UI,
-    Roboto,
-    sans-serif;
+  font-size: var(--font-size-scale);
+  font-family: var(--font-family-ui);
+  font-weight: var(--font-weight-base);
   -webkit-font-smoothing: antialiased;
   user-select: text;
 }

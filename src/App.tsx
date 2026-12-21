@@ -105,6 +105,9 @@ export function App() {
   const {
     activeRoute,
     theme,
+    fontSizeScale,
+    fontFamilyMode,
+    fontWeightMode,
     language,
     activeFyId,
     activeUserId,
@@ -167,6 +170,24 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  // Apply age-friendly accessibility typography settings globally
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty(
+      '--font-size-scale',
+      fontSizeScale === 'xlarge' ? '18px' : fontSizeScale === 'large' ? '16.5px' : '15px',
+    );
+    root.style.setProperty(
+      '--font-family-ui',
+      fontFamilyMode === 'serif'
+        ? 'Georgia, Cambria, "Times New Roman", serif'
+        : fontFamilyMode === 'rounded'
+          ? '"Segoe UI", system-ui, -apple-system, sans-serif'
+          : 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+    );
+    root.style.setProperty('--font-weight-base', fontWeightMode === 'medium' ? '500' : '400');
+  }, [fontSizeScale, fontFamilyMode, fontWeightMode]);
 
   // Keep activeRoute synced with browser Back/Forward hash navigation
   useEffect(() => {

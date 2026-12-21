@@ -83,6 +83,7 @@ import {
 import { LocalStorageOutboxStore, pushPendingChanges } from '../sync/syncEngine';
 import { downloadTextFile } from '../utils/export';
 import { NavigationPreferencesCard } from '../components/NavigationPreferencesCard';
+import { AccessibilitySettingsCard } from '../components/AccessibilitySettingsCard';
 import {
   estimateTotalPhotoBytes,
   formatBytes,
@@ -1441,6 +1442,8 @@ export function SettingsView({
           </p>
         )}
       </section>
+
+      <AccessibilitySettingsCard />
 
       <NavigationPreferencesCard />
 

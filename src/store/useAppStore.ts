@@ -30,6 +30,10 @@ export interface RouteHistoryEntry {
   lastInteractedId?: string | null;
 }
 
+export type FontSizeScale = 'normal' | 'large' | 'xlarge';
+export type FontFamilyMode = 'system' | 'rounded' | 'serif';
+export type FontWeightMode = 'normal' | 'medium';
+
 export interface ActiveFyOption {
   id: string;
   label: string;
@@ -133,6 +137,12 @@ interface AppState {
   routeLabelOverrides: Partial<Record<NavRoute, string>>;
   defaultFilters: PersistedNavPreferences['defaultFilters'];
 
+  // Age-friendly accessibility & typography settings
+  fontSizeScale: FontSizeScale;
+  fontFamilyMode: FontFamilyMode;
+  fontWeightMode: FontWeightMode;
+  customCycleDays: number;
+
   // Optional App Lock runtime state (disabled by default)
   appLockEnabled: boolean;
   isLocked: boolean;
@@ -174,6 +184,8 @@ interface AppState {
   moveRouteOrder: (route: NavRoute, direction: 'up' | 'down') => void;
   setRouteLabelOverride: (route: NavRoute, label: string) => void;
   setDefaultFilters: (patch: Partial<PersistedNavPreferences['defaultFilters']>) => void;
+  setFontPrefs: (patch: Partial<{ fontSizeScale: FontSizeScale; fontFamilyMode: FontFamilyMode; fontWeightMode: FontWeightMode }>) => void;
+  setCustomCycleDays: (days: number) => void;
   resetNavPreferences: () => void;
   setIsLocked: (locked: boolean) => void;
   setSyncStrategy: (strategy: ConflictStrategy) => void;
@@ -218,6 +230,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   routeOrder: initialNavPrefs.routeOrder,
   routeLabelOverrides: initialNavPrefs.routeLabelOverrides,
   defaultFilters: initialNavPrefs.defaultFilters,
+
+  fontSizeScale: 'normal',
+  fontFamilyMode: 'system',
+  fontWeightMode: 'normal',
+  customCycleDays: 30,
 
   appLockEnabled: false,
   isLocked: false,
@@ -423,6 +440,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       persistNav({ ...state, defaultFilters });
       return { defaultFilters };
     }),
+  setFontPrefs: (patch) =>
+    set((state) => ({
+      fontSizeScale: patch.fontSizeScale ?? state.fontSizeScale,
+      fontFamilyMode: patch.fontFamilyMode ?? state.fontFamilyMode,
+      fontWeightMode: patch.fontWeightMode ?? state.fontWeightMode,
+    })),
+  setCustomCycleDays: (days) =>
+    set({ customCycleDays: Math.max(1, Math.min(365, Math.floor(days))) }),
   resetNavPreferences: () =>
     set(() => {
       saveNavPreferences(DEFAULT_NAV_PREFERENCES);

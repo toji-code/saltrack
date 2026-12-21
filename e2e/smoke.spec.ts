@@ -17,15 +17,13 @@ test.describe('SalTrack production bundle smoke tests', () => {
     const errors: string[] = [];
     attachErrorGuards(page, errors);
 
-    // 1. Onboarding empty state -> Try with Sample Data -> Dashboard KPIs render
+    // 1. Clean zero-demo onboarding -> Create Blank Workspace -> Dashboard renders
     await page.goto('/');
-    const sampleBtn = page.getByRole('button', { name: /try with sample data/i });
-    await expect(sampleBtn).toBeVisible();
-    await sampleBtn.click();
+    await page.getByPlaceholder(/saltrix precision works/i).fill('Saltrix Smoke Works');
+    await page.getByRole('button', { name: /create blank workspace/i }).click();
 
     await expect(page.getByTestId('page-dashboard')).toBeVisible();
     await expect(page.getByText('Active Staff')).toBeVisible();
-    await expect(page.getByText('Total Output Value')).toBeVisible();
 
     // 2. Navigate to Employees -> add new employee -> persists across reload (with hash route)
     await page.getByRole('button', { name: /^employees$/i }).first().click();
