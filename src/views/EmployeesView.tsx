@@ -1,5 +1,5 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Archive, Plus, RefreshCw, Ruler, Search, Tag, Upload, Users, X } from 'lucide-react';
+import { Archive, Plus, RefreshCw, Search, Tag, Upload, Users, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 
 const CsvImportModal = lazy(() =>
@@ -19,14 +19,9 @@ import type {
   Employee,
   EmployeeStatus,
   FinancialYear,
-  RateCard,
-  RateScopeLevel,
   RolePermissions,
-  Unit,
-  UnitCategory,
   WorkMode,
 } from '../core/types';
-import { hasPermission } from '../security/rbac';
 import { getStorageAdapter } from '../storage';
 import { makeEntityId, type WorkspaceSnapshot } from '../storage/queries';
 
@@ -49,25 +44,13 @@ const WORK_MODES: readonly WorkMode[] = [
   'hybrid',
 ];
 
-const UNIT_CATEGORIES: readonly UnitCategory[] = [
-  'piece',
-  'weight',
-  'length',
-  'time',
-  'milestone',
-  'shift',
-];
-
 export function EmployeesView({
   workspace,
   company,
   activeFy,
-  activeRole,
   actorUserId,
   onRefresh,
 }: EmployeesViewProps) {
-  const canEditRates = hasPermission(activeRole, 'editRates');
-  const [activeTab, setActiveTab] = useState<'directory' | 'rates'>('directory');
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [profileEmployee, setProfileEmployee] = useState<Employee | null>(null);
   const [search, setSearch] = useState('');
@@ -90,27 +73,10 @@ export function EmployeesView({
   const [empExitedOn, setEmpExitedOn] = useState('');
   const [empError, setEmpError] = useState<string | null>(null);
 
-  // Unit form state
-  const [unitCode, setUnitCode] = useState('');
-  const [unitName, setUnitName] = useState('');
-  const [unitCategory, setUnitCategory] = useState<UnitCategory>('piece');
-  const [unitDecimals, setUnitDecimals] = useState<number>(0);
-
-  // Rate card form state
-  const [rcUnitId, setRcUnitId] = useState(workspace.units[0]?.id ?? '');
-  const [rcScope, setRcScope] = useState<RateScopeLevel>('global');
-  const [rcEmployeeId, setRcEmployeeId] = useState('');
-  const [rcRoleId, setRcRoleId] = useState('');
-  const [rcRateInput, setRcRateInput] = useState('10.00');
-  const [rcEffectiveFrom, setRcEffectiveFrom] = useState('2026-04-01');
-  const [rcFeedback, setRcFeedback] = useState<string | null>(null);
-
   const roleMap = useMemo(
     () => new Map(workspace.rolesPermissions.map((r) => [r.id, r.name])),
     [workspace.rolesPermissions],
   );
-  const unitMap = useMemo(() => new Map(workspace.units.map((u) => [u.id, u])), [workspace.units]);
-  const empMap = useMemo(() => new Map(workspace.employees.map((e) => [e.id, e])), [workspace.employees]);
 
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -271,153 +237,44 @@ export function EmployeesView({
     await onRefresh();
   };
 
-  const handleCreateUnit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!unitCode.trim() || !unitName.trim()) return;
-    const now = new Date().toISOString();
-    const newUnit: Unit = {
-      id: makeEntityId('unit'),
-      company_id: company.id,
-      code: unitCode.trim().toUpperCase(),
-      name: unitName.trim(),
-      category: unitCategory,
-      decimal_places: unitDecimals,
-      is_active: 1,
-      is_deleted: 0,
-      created_at: now,
-      updated_at: now,
-    };
-    await getStorageAdapter().units.upsert(newUnit);
-    setUnitCode('');
-    setUnitName('');
-    setRcUnitId(newUnit.id);
-    await onRefresh();
-  };
-
-  const handleCreateRateCard = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRcFeedback(null);
-    const targetUnitId = rcUnitId || workspace.units[0]?.id;
-    if (!targetUnitId) {
-      setRcFeedback('Create a unit first.');
-      return;
-    }
-    if (rcScope === 'employee' && !rcEmployeeId) {
-      setRcFeedback('Select an employee for an employee-specific rate.');
-      return;
-    }
-    if (rcScope === 'role' && !rcRoleId) {
-      setRcFeedback('Select a role/department for a role-level rate.');
-      return;
-    }
-
-    let rateMinor: string;
-    try {
-      rateMinor = parseDecimalToMinor(rcRateInput, company.currency_minor_scale).toString(10);
-    } catch {
-      setRcFeedback('Enter a valid decimal rate amount.');
-      return;
-    }
-
-    const now = new Date().toISOString();
-    const card: RateCard = {
-      id: makeEntityId('rc'),
-      company_id: company.id,
-      unit_id: targetUnitId,
-      scope_level: rcScope,
-      employee_id: rcScope === 'employee' ? rcEmployeeId : null,
-      role_id: rcScope === 'role' ? rcRoleId : null,
-      rate_minor: rateMinor,
-      currency_code: company.base_currency_code,
-      overtime_multiplier_e2: 150,
-      bonus_tiers_json: null,
-      effective_from: rcEffectiveFrom,
-      effective_to: null,
-      created_by: workspace.users[0]?.id ?? 'usr-owner',
-      is_deleted: 0,
-      created_at: now,
-      updated_at: now,
-    };
-
-    const adapter = getStorageAdapter();
-    await adapter.rateCards.upsert(card);
-    await adapter.auditLog.append({
-      id: makeEntityId('aud'),
-      company_id: company.id,
-      user_id: workspace.users[0]?.id ?? 'usr-owner',
-      timestamp: now,
-      entity_type: 'rate_cards',
-      entity_id: card.id,
-      action: 'create',
-      field_name: 'rate_minor',
-      old_value: null,
-      new_value: card.rate_minor,
-      reason: `Effective-dated ${card.scope_level} rate from ${card.effective_from}`,
-      is_past_fy_edit: 0,
-      is_deleted: 0,
-      created_at: now,
-      updated_at: now,
-    });
-    setRcFeedback('Rate card saved (forward-only effective dating).');
-    await onRefresh();
-  };
-
   return (
     <div className="space-y-5">
-      {/* Tabs */}
+      {/* Contextual Directory Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          className="inline-flex rounded-lg border p-1"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveTab('directory')}
-            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
-            style={{
-              backgroundColor: activeTab === 'directory' ? 'var(--accent)' : 'transparent',
-              color: activeTab === 'directory' ? 'var(--accent-contrast)' : 'var(--text-primary)',
-            }}
-          >
-            <Users className="h-3.5 w-3.5" /> Employee Directory ({workspace.employees.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('rates')}
-            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold"
-            style={{
-              backgroundColor: activeTab === 'rates' ? 'var(--accent)' : 'transparent',
-              color: activeTab === 'rates' ? 'var(--accent-contrast)' : 'var(--text-primary)',
-            }}
-          >
-            <Tag className="h-3.5 w-3.5" /> Units &amp; Rate Cards ({workspace.rateCards.length})
-          </button>
+        <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+          <Users className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+          <span>{workspace.employees.length} total employee record(s) · Rates live on the dedicated Rates &amp; Units page</span>
         </div>
 
-        {activeTab === 'directory' && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCsvModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold"
-              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-            >
-              <Upload className="h-3.5 w-3.5" /> Import CSV
-            </button>
-            <button
-              type="button"
-              onClick={openAddEmployee}
-              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-            >
-              <Plus className="h-4 w-4" /> Add Employee
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => useAppStore.getState().setActiveRoute('rates')}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+          >
+            <Tag className="h-3.5 w-3.5" /> Manage Rates →
+          </button>
+          <button
+            type="button"
+            onClick={() => setCsvModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+          >
+            <Upload className="h-3.5 w-3.5" /> Import CSV
+          </button>
+          <button
+            type="button"
+            onClick={openAddEmployee}
+            className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold"
+            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
+          >
+            <Plus className="h-4 w-4" /> Add Employee
+          </button>
+        </div>
       </div>
 
-      {activeTab === 'directory' ? (
-        <section
+      <section
           className="rounded-xl border"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
         >
@@ -562,232 +419,6 @@ export function EmployeesView({
             </table>
           </div>
         </section>
-      ) : (
-        <div className="space-y-5">
-          {/* Units Manager */}
-          <section
-            className="rounded-xl border p-5"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-          >
-            <h2 className="flex items-center gap-2 text-sm font-bold">
-              <Ruler className="h-4 w-4" style={{ color: 'var(--accent)' }} /> Custom Work Units
-            </h2>
-            <form onSubmit={handleCreateUnit} className="mt-3 grid gap-2 sm:grid-cols-5">
-              <input
-                type="text"
-                placeholder="Code (e.g. SQFT)"
-                value={unitCode}
-                onChange={(e) => setUnitCode(e.target.value)}
-                className="rounded-md border px-3 py-1.5 text-sm"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-              />
-              <input
-                type="text"
-                placeholder="Unit Name"
-                value={unitName}
-                onChange={(e) => setUnitName(e.target.value)}
-                className="rounded-md border px-3 py-1.5 text-sm sm:col-span-2"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-              />
-              <div className="flex gap-2">
-                <select
-                  aria-label="Unit category"
-                  value={unitCategory}
-                  onChange={(e) => setUnitCategory(e.target.value as UnitCategory)}
-                  className="w-full rounded-md border px-2 py-1.5 text-xs"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                >
-                  {UNIT_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Decimal places"
-                  value={unitDecimals}
-                  onChange={(e) => setUnitDecimals(Number(e.target.value))}
-                  className="rounded-md border px-2 py-1.5 text-xs"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                >
-                  <option value={0}>0 dp</option>
-                  <option value={2}>2 dp</option>
-                  <option value={3}>3 dp</option>
-                </select>
-              </div>
-              <button
-                type="submit"
-                className="rounded-md px-3 py-1.5 text-xs font-semibold"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-              >
-                + Add Unit
-              </button>
-            </form>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {workspace.units.map((u) => (
-                <span
-                  key={u.id}
-                  className="rounded-full border px-3 py-1 text-xs font-medium"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                >
-                  <strong>{u.code}</strong> · {u.name} ({u.decimal_places}dp)
-                </span>
-              ))}
-            </div>
-          </section>
-
-          {/* Effective-Dated Rate Card Manager */}
-          <section
-            className="rounded-xl border p-5"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">Effective-Dated Rate Cards</h2>
-              <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ backgroundColor: 'var(--accent-soft)' }}>
-                Precedence: Employee &gt; Role &gt; Default
-              </span>
-            </div>
-
-            <form onSubmit={handleCreateRateCard} className="mt-3 grid gap-2 sm:grid-cols-6">
-              <select
-                aria-label="Rate card unit"
-                value={rcUnitId || workspace.units[0]?.id || ''}
-                onChange={(e) => setRcUnitId(e.target.value)}
-                className="rounded-md border px-2 py-1.5 text-xs"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-              >
-                {workspace.units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.code} — {u.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                aria-label="Rate scope level"
-                value={rcScope}
-                onChange={(e) => setRcScope(e.target.value as RateScopeLevel)}
-                className="rounded-md border px-2 py-1.5 text-xs"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-              >
-                <option value="global">Global Default</option>
-                <option value="role">Role / Dept</option>
-                <option value="employee">Employee-Specific</option>
-              </select>
-
-              {rcScope === 'employee' ? (
-                <select
-                  aria-label="Rate card employee"
-                  value={rcEmployeeId}
-                  onChange={(e) => setRcEmployeeId(e.target.value)}
-                  className="rounded-md border px-2 py-1.5 text-xs"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                >
-                  <option value="">Select Employee</option>
-                  {workspace.employees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.full_name}
-                    </option>
-                  ))}
-                </select>
-              ) : rcScope === 'role' ? (
-                <select
-                  aria-label="Rate card role"
-                  value={rcRoleId}
-                  onChange={(e) => setRcRoleId(e.target.value)}
-                  className="rounded-md border px-2 py-1.5 text-xs"
-                  style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                >
-                  <option value="">Select Role</option>
-                  {workspace.rolesPermissions.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="flex items-center rounded-md border px-2 text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-                  Applies to all staff
-                </div>
-              )}
-
-              <input
-                type="text"
-                placeholder="Rate (e.g. 18.50)"
-                value={rcRateInput}
-                onChange={(e) => setRcRateInput(e.target.value)}
-                className="rounded-md border px-2.5 py-1.5 font-mono text-xs tabular-nums"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-              />
-
-              <input
-                type="date"
-                aria-label="Effective from date"
-                value={rcEffectiveFrom}
-                onChange={(e) => setRcEffectiveFrom(e.target.value)}
-                className="rounded-md border px-2 py-1.5 text-xs"
-                style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-              />
-
-              <button
-                type="submit"
-                disabled={!canEditRates}
-                title={canEditRates ? 'Save effective-dated rate' : 'RBAC: Edit Rates permission required'}
-                className="rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-contrast)' }}
-              >
-                {canEditRates ? 'Save Rate' : 'Locked (RBAC)'}
-              </button>
-            </form>
-
-            {rcFeedback && (
-              <p className="mt-2 text-xs font-medium" style={{ color: 'var(--accent)' }}>
-                {rcFeedback}
-              </p>
-            )}
-
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead style={{ backgroundColor: 'var(--bg-subtle)' }}>
-                  <tr>
-                    <th className="px-3 py-2 font-semibold">Precedence</th>
-                    <th className="px-3 py-2 font-semibold">Target</th>
-                    <th className="px-3 py-2 font-semibold">Unit</th>
-                    <th className="px-3 py-2 text-right font-semibold">Rate</th>
-                    <th className="px-3 py-2 font-semibold">Effective From</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {workspace.rateCards.map((rc) => {
-                    const unit = unitMap.get(rc.unit_id);
-                    const target =
-                      rc.scope_level === 'employee'
-                        ? (empMap.get(rc.employee_id ?? '')?.full_name ?? 'Employee')
-                        : rc.scope_level === 'role'
-                          ? (roleMap.get(rc.role_id ?? '') ?? 'Role')
-                          : 'Global Default';
-                    return (
-                      <tr key={rc.id} className="border-t" style={{ borderColor: 'var(--border-color)' }}>
-                        <td className="px-3 py-2 font-semibold capitalize">{rc.scope_level}</td>
-                        <td className="px-3 py-2">{target}</td>
-                        <td className="px-3 py-2">{unit ? `${unit.code} (${unit.name})` : rc.unit_id}</td>
-                        <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
-                          {formatCurrency(deserializeMinor(rc.rate_minor), rc.currency_code, {
-                            scale: company.currency_minor_scale,
-                            locale: company.number_locale,
-                          })}
-                        </td>
-                        <td className="px-3 py-2 font-mono">{rc.effective_from}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      )}
 
       {/* Add / Edit Employee Modal */}
       {empModalOpen && (

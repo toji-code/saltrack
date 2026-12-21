@@ -23,12 +23,14 @@ test.describe('SalTrack production bundle smoke tests', () => {
     await expect(sampleBtn).toBeVisible();
     await sampleBtn.click();
 
+    await expect(page.getByTestId('page-dashboard')).toBeVisible();
     await expect(page.getByText('Active Staff')).toBeVisible();
     await expect(page.getByText('Total Output Value')).toBeVisible();
 
     // 2. Navigate to Employees -> add new employee -> persists across reload (with hash route)
     await page.getByRole('button', { name: /^employees$/i }).first().click();
     await expect(page).toHaveURL(/#\/employees/);
+    await expect(page.getByTestId('page-employees')).toBeVisible();
     await page.getByRole('button', { name: /add employee/i }).click();
 
     const uniqueName = `Smoke Tester ${Date.now()}`;
@@ -45,22 +47,27 @@ test.describe('SalTrack production bundle smoke tests', () => {
     // 3. Dedicated Rates & Units page
     await page.getByRole('button', { name: /rates & units/i }).first().click();
     await expect(page).toHaveURL(/#\/rates/);
+    await expect(page.getByTestId('page-rates')).toBeVisible();
     await expect(page.getByText('Live Rate Precedence Tester')).toBeVisible();
 
     // 4. Dedicated Work Logs & Attendance pages
     await page.getByRole('button', { name: /work logs/i }).first().click();
     await expect(page).toHaveURL(/#\/work-log/);
+    await expect(page.getByTestId('page-work-log')).toBeVisible();
 
     await page.getByRole('button', { name: /attendance & shifts/i }).first().click();
     await expect(page).toHaveURL(/#\/attendance/);
+    await expect(page.getByTestId('page-attendance')).toBeVisible();
 
     // 5. Dedicated Payroll & Advances pages
     await page.getByRole('button', { name: /advances & loans/i }).first().click();
     await expect(page).toHaveURL(/#\/advances/);
+    await expect(page.getByTestId('page-advances')).toBeVisible();
     await expect(page.getByText(/strict deduction priority order/i)).toBeVisible();
 
     await page.getByRole('button', { name: /payroll & cycles/i }).first().click();
     await expect(page).toHaveURL(/#\/payroll/);
+    await expect(page.getByTestId('page-payroll')).toBeVisible();
     await expect(page.getByText(/net payable/i).first()).toBeVisible();
 
     const previewBtn = page.getByRole('button', { name: /payslip|print preview/i }).first();
@@ -80,6 +87,7 @@ test.describe('SalTrack production bundle smoke tests', () => {
     await searchInput.fill('Settings');
     await searchInput.press('Enter');
     await expect(page).toHaveURL(/#\/settings/);
+    await expect(page.getByTestId('page-settings')).toBeVisible();
     await expect(page.getByText(/navigation & workspace personalization/i)).toBeVisible();
 
     // Theme toggles

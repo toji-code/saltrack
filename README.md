@@ -69,11 +69,10 @@ Same codebase, phased delivery:
 
 | Phase | Platform | Packaging / Hosting | Status |
 | :--- | :--- | :--- | :--- |
-| **Phase 1 (MVP Core)** | Windows Desktop & Shared UI | Tauri v2 + React 19 + Vite 6 + Tailwind v4 | Code-Complete (`v0.2.0-beta`) |
-| **Phase 2 (Web / PWA)** | Web / PWA | Cloudflare Pages ([`saltracker.pages.dev`](https://saltracker.pages.dev/), SW v2, chunk-split) | Live |
-| **Phase 3 (Desktop IPC & CI)** | Windows, Linux & macOS | Rust IPC scaffold + GitHub Actions `release.yml` | Ready to Tag / Build |
-| **Phase 4 (Mobile Target)** | Android & iOS | `.apk` / `.aab` & iOS via Tauri v2 Mobile | Planned |
-| **V2 (Optional Modules)** | Live Sync, Photo Proofs, ESS, Charts | Supabase sync, WebP proofs, ESS portal, SVG charts | Implemented (`v0.2.0-beta`) |
+| **Primary Apps (Tauri v2)** | Windows, macOS, Linux, Android & iOS | `.exe`/`.msi`, `.dmg`, `.AppImage`/`.deb`, `.apk`/`.aab` | Primary Deliverable (`v0.2.0`) |
+| **Web (Showcase & Downloads)** | Website & Legal Host | [`saltracker.pages.dev`](https://saltracker.pages.dev/) (Showcase, `/privacy`, `/terms`, local test bench) | Live |
+| **Desktop CI / Releases** | Windows, Linux & macOS | Rust IPC + GitHub Actions [`release.yml`](.github/workflows/release.yml) | Active (`v0.2.0`) |
+| **V2 (Optional Modules)** | Live Sync, Photo Proofs, ESS, Charts | Supabase sync, WebP proofs, ESS portal, SVG charts | Implemented (`v0.2.0`) |
 
 ### Current Beta Verification Snapshot (`v0.2.0-beta`)
 - **Unit Tests:** 19 test files — **71 / 71 passing** (Vitest)

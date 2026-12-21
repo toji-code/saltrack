@@ -30,6 +30,8 @@ import { OnboardingView } from './components/OnboardingView';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { SyncStatusBar } from './components/SyncStatusBar';
 import { ViewLoadingSkeleton } from './components/ViewLoadingSkeleton';
+import { WebShowcaseBanner } from './components/WebShowcaseBanner';
+import type { ReactNode } from 'react';
 import type { ThemeMode } from './core/types';
 import { useIdleLock } from './hooks/useIdleLock';
 import { t } from './lib/i18n';
@@ -518,6 +520,9 @@ export function App() {
           </div>
         </header>
 
+        {/* App-First Positioning Banner (Web builds only; hidden inside Tauri native app) */}
+        <WebShowcaseBanner />
+
         {/* Persistent Archived FY Warning Banner (docs/SCOPE.md Pass 3) */}
         {activeFy && activeFy.is_current === 0 && (
           <div
@@ -561,85 +566,98 @@ export function App() {
               <OnboardingView onWorkspaceReady={refreshWorkspace} />
             ) : (
               <Suspense fallback={<ViewLoadingSkeleton />}>
-                {activeRoute === 'dashboard' ? (
-                  <DashboardView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    onNavigate={setActiveRoute}
-                  />
-                ) : activeRoute === 'employees' ? (
-                  <EmployeesView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    activeRole={activeRole}
-                    actorUserId={activeUser?.id ?? 'usr-owner'}
-                    onRefresh={refreshWorkspace}
-                  />
-                ) : activeRoute === 'rates' ? (
-                  <RatesUnitsView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    activeRole={activeRole}
-                    onNavigate={setActiveRoute}
-                    onRefresh={refreshWorkspace}
-                  />
-                ) : activeRoute === 'work-log' ? (
-                  <WorkLogView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    activeRole={activeRole}
-                    onRefresh={refreshWorkspace}
-                    onClockSkew={setClockSkewStatus}
-                  />
-                ) : activeRoute === 'attendance' ? (
-                  <AttendanceView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    activeRole={activeRole}
-                    actorUserId={activeUser?.id ?? 'usr-owner'}
-                    onNavigate={setActiveRoute}
-                    onRefresh={refreshWorkspace}
-                  />
-                ) : activeRoute === 'payroll' ? (
-                  <LedgerPayrollView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    onRefresh={refreshWorkspace}
-                    onClockSkew={setClockSkewStatus}
-                  />
-                ) : activeRoute === 'advances' ? (
-                  <AdvancesLoansView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    activeRole={activeRole}
-                    actorUserId={activeUser?.id ?? 'usr-owner'}
-                    onNavigate={setActiveRoute}
-                    onRefresh={refreshWorkspace}
-                    onClockSkew={setClockSkewStatus}
-                  />
-                ) : activeRoute === 'audit' ? (
-                  <AuditLogView workspace={workspace!} company={company} />
-                ) : (
-                  <SettingsView
-                    workspace={workspace!}
-                    company={company}
-                    activeFy={activeFy}
-                    activeRole={activeRole}
-                    theme={theme}
-                    onThemeChange={setTheme}
-                    onSelectFy={setActiveFyId}
-                    onSelectUser={setActiveUserId}
-                    onRefresh={refreshWorkspace}
-                    onClockSkew={setClockSkewStatus}
-                  />
-                )}
+                <div data-testid={`page-${activeRoute}`}>
+                  {(() => {
+                    const ROUTE_VIEW_MAP: Record<NavRoute, () => ReactNode> = {
+                      dashboard: () => (
+                        <DashboardView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          onNavigate={setActiveRoute}
+                        />
+                      ),
+                      employees: () => (
+                        <EmployeesView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          activeRole={activeRole}
+                          actorUserId={activeUser?.id ?? 'usr-owner'}
+                          onRefresh={refreshWorkspace}
+                        />
+                      ),
+                      rates: () => (
+                        <RatesUnitsView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          activeRole={activeRole}
+                          onNavigate={setActiveRoute}
+                          onRefresh={refreshWorkspace}
+                        />
+                      ),
+                      'work-log': () => (
+                        <WorkLogView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          activeRole={activeRole}
+                          onRefresh={refreshWorkspace}
+                          onClockSkew={setClockSkewStatus}
+                        />
+                      ),
+                      attendance: () => (
+                        <AttendanceView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          activeRole={activeRole}
+                          actorUserId={activeUser?.id ?? 'usr-owner'}
+                          onNavigate={setActiveRoute}
+                          onRefresh={refreshWorkspace}
+                        />
+                      ),
+                      payroll: () => (
+                        <LedgerPayrollView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          onRefresh={refreshWorkspace}
+                          onClockSkew={setClockSkewStatus}
+                        />
+                      ),
+                      advances: () => (
+                        <AdvancesLoansView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          activeRole={activeRole}
+                          actorUserId={activeUser?.id ?? 'usr-owner'}
+                          onNavigate={setActiveRoute}
+                          onRefresh={refreshWorkspace}
+                          onClockSkew={setClockSkewStatus}
+                        />
+                      ),
+                      audit: () => <AuditLogView workspace={workspace!} company={company} />,
+                      settings: () => (
+                        <SettingsView
+                          workspace={workspace!}
+                          company={company}
+                          activeFy={activeFy}
+                          activeRole={activeRole}
+                          theme={theme}
+                          onThemeChange={setTheme}
+                          onSelectFy={setActiveFyId}
+                          onSelectUser={setActiveUserId}
+                          onRefresh={refreshWorkspace}
+                          onClockSkew={setClockSkewStatus}
+                        />
+                      ),
+                    };
+                    return ROUTE_VIEW_MAP[activeRoute]();
+                  })()}
+                </div>
               </Suspense>
             )}
           </div>

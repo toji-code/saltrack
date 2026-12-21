@@ -151,7 +151,7 @@ flowchart LR
 ## 6. Deployment & Free-Tier Model
 
 - **Windows Desktop (Phase 1):** Built via Tauri v2 into `.exe` / `.msi`; distributed via **GitHub Releases** with Tauri Updater manifests for free auto-updates. Early unsigned builds include clear documentation explaining SmartScreen prompts.
-- **Web / PWA (Phase 2):** Built as a static Vite bundle and deployed on **Cloudflare Pages** ([`https://saltracker.pages.dev/`](https://saltracker.pages.dev/)). Configure build ignore rules / path filters so doc-only commits do not waste free-tier build minutes.
+- **Web Showcase & Downloads ([`https://saltracker.pages.dev/`](https://saltracker.pages.dev/)):** SalTrack is **App-First** — native Windows, macOS, Linux, Android, and iOS builds (Tauri v2 + SQLCipher AES-256) are the primary deliverables. The Cloudflare Pages site serves product showcase, static `/privacy` and `/terms` pages for OAuth verification, GitHub Releases download links, and an optional local browser test bench. Configure build ignore rules / path filters so doc-only commits do not waste free-tier build minutes.
 - **Linux & macOS (Phase 3):** Compiled via **GitHub Actions** matrix runners into `.AppImage`, `.deb`, and `.dmg` artifacts.
 - **Android & iOS (Phase 4):** Packaged via **Tauri v2 Mobile** into `.apk` / `.aab` and iOS bundles.
 - **Zero Recurring Infrastructure:** No custom backend server, no paid SMS/WhatsApp API (`wa.me` deep links only), no paid PDF rendering API (100% client-side).

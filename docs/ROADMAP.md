@@ -19,9 +19,9 @@ All platforms share **one React + TypeScript + Vite codebase** with strict adapt
 
 ---
 
-## Phase 2 — Web / PWA on Cloudflare Pages
+## Phase 2 — Web Showcase, Legal & Installer Downloads Portal
 
-**Target:** [https://saltracker.pages.dev/](https://saltracker.pages.dev/) (static hosting, free tier)
+**Target:** [https://saltracker.pages.dev/](https://saltracker.pages.dev/) (static hosting, free tier) — **App-First positioning:** primary deliverables are native **Windows, macOS, Linux, Android & iOS** apps via Tauri v2; the website hosts product showcase, `/privacy` & `/terms` pages, installer download links, and an optional local browser preview bench.
 
 - [x] **Phase 2.1 PWA & Cloudflare Pages Config:** `manifest.webmanifest`, minimal offline `sw.js` (production web builds only, skipped on Tauri), `_headers` (security headers + CSP for Google APIs), `_redirects` (SPA routing), `.env.example`, and Cloudflare Pages deploy docs.
 - [x] **Phase 2.2 Web Crypto Field Encryption:** `src/security/webFieldCrypto.ts` transparent AES-GCM 256-bit field encryption wrapper wired into `DexieStorageAdapter`.
