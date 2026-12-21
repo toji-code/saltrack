@@ -176,7 +176,7 @@ export function App() {
     const root = document.documentElement;
     root.style.setProperty(
       '--font-size-scale',
-      fontSizeScale === 'xlarge' ? '18px' : fontSizeScale === 'large' ? '16.5px' : '15px',
+      fontSizeScale === 'xlarge' ? '19.5px' : fontSizeScale === 'large' ? '18px' : '16.5px',
     );
     root.style.setProperty(
       '--font-family-ui',

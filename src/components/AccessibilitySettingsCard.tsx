@@ -37,9 +37,9 @@ export function AccessibilitySettingsCard() {
           <div className="flex gap-1.5">
             {(
               [
-                ['normal', 'Normal (15px)'],
-                ['large', 'Large (16.5px)'],
-                ['xlarge', 'XL (18px)'],
+                ['normal', 'Normal (16.5px)'],
+                ['large', 'Large (18px)'],
+                ['xlarge', 'XL (19.5px)'],
               ] as [FontSizeScale, string][]
             ).map(([id, label]) => (
               <button

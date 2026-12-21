@@ -80,9 +80,15 @@
 }
 
 :root {
-  --font-size-scale: 15px;
+  --font-size-scale: 16.5px;
   --font-family-ui: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   --font-weight-base: 400;
+}
+
+html {
+  font-size: var(--font-size-scale);
+  font-family: var(--font-family-ui);
+  font-weight: var(--font-weight-base);
 }
 
 html,
@@ -95,8 +101,44 @@ body,
   font-size: var(--font-size-scale);
   font-family: var(--font-family-ui);
   font-weight: var(--font-weight-base);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   user-select: text;
+}
+
+/* Ensure views, modals, form controls, tables, and tabular-nums cells honor active font prefs */
+button,
+input,
+select,
+textarea,
+table,
+th,
+td,
+[role="dialog"],
+.tabular-nums {
+  font-family: var(--font-family-ui);
+}
+
+input,
+select,
+textarea,
+[role="dialog"] {
+  font-weight: var(--font-weight-base);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scale tiny fixed-pixel micro-text utilities smoothly with --font-size-scale (age-friendly floor) */
+.text-\[10px\] {
+  font-size: max(11px, 0.72rem);
+  line-height: 1.35;
+}
+
+.text-\[11px\] {
+  font-size: max(12px, 0.76rem);
+  line-height: 1.4;
 }
 
 /* Global accessible focus-visible ring */
